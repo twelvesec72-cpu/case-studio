@@ -1,0 +1,6 @@
+# Built app (over 800 MB): make it with build_exe.cmd
+dist/
+build/
+*.spec
+__pycache__/
+.impeccable/

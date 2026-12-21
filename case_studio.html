@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hinged Case Studio</title>
+<style>
+  :root {
+    --bg: #e9e8e4;
+    --panel: #fbfaf8;
+    --ink: #1d1f22;
+    --muted: #5f636a;
+    --faint: #8b8f95;
+    --line: #e5e2dc;
+    --field: #ffffff;
+    --accent: #3e6a4b;
+    --accent-soft: #e4ede6;
+    --danger: #9c3418;
+    --danger-bg: #fdf1eb;
+    --danger-line: #f1cdbd;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid;
+    grid-template-columns: minmax(340px, 400px) 1fr;
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* ---------------------------------------------------------------- panel */
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+  }
+  .scroll { flex: 1; overflow-y: auto; padding: 22px 22px 12px; }
+  .brand h1 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
+  .brand p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+
+  .preset {
+    display: flex; align-items: center; gap: 10px;
+    margin: 18px 0 6px; padding: 10px 12px;
+    background: var(--accent-soft); border-radius: var(--radius);
+  }
+  .preset label { font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .preset select { flex: 1; }
+
+  .section-title {
+    margin: 18px 0 2px; font-size: 11.5px; font-weight: 650;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+
+  .ctl { padding: 9px 0; transition: opacity 0.15s; }
+  .ctl.off { opacity: 0.42; }
+  .ctl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ctl-label { font-weight: 560; font-size: 13.5px; }
+  .ctl-hint { margin-top: 1px; color: var(--muted); font-size: 12px; }
+  .ctl-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+
+  input[type=range] { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .num {
+    display: flex; align-items: center; flex: none; width: 84px;
+    padding: 0 8px; background: var(--field);
+    border: 1px solid var(--line); border-radius: 7px;
+  }
+  .num:focus-within { border-color: var(--accent); }
+  .num input {
+    width: 100%; min-width: 0; padding: 5px 0; border: 0; outline: 0;
+    background: transparent; text-align: right; font-variant-numeric: tabular-nums;
+  }
+  .num span { margin-left: 4px; color: var(--muted); font-size: 12px; }
+  select {
+    padding: 6px 28px 6px 10px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b6f75' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;
+    appearance: none; cursor: pointer;
+  }
+  select:focus { outline: 0; border-color: var(--accent); }
+  input.text {
+    flex: 1; min-width: 0; height: 32px; padding: 0 10px;
+    border: 1px solid var(--line, #dcd8d1); border-radius: 8px; background: #fff;
+  }
+  input.text:focus { outline: 0; border-color: var(--accent); }
+  .ctl-row select { flex: 1; }
+
+  .switch { position: relative; flex: none; width: 36px; height: 20px; }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+  .switch .track { position: absolute; inset: 0; border-radius: 999px; background: #d4d1cb; transition: background 0.15s; }
+  .switch .track::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+    transition: transform 0.15s;
+  }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track::after { transform: translateX(16px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  #sections { margin-top: 16px; }
+  details.sec {
+    margin-bottom: 10px; background: var(--field);
+    border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  details.sec[open] { box-shadow: 0 1px 2px rgba(30, 28, 24, 0.04); }
+  summary {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; list-style: none; cursor: pointer; user-select: none;
+  }
+  summary .sec-title { font-weight: 650; font-size: 14px; white-space: nowrap; }
+  summary .sec-sum {
+    flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: 12.5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  details.sec[open] summary { border-bottom: 1px solid var(--line); }
+  .sec .preset { margin: 4px 0 6px; }
+  .more-toggle {
+    display: flex; align-items: center; gap: 6px; width: 100%; margin: 6px 0 2px;
+    padding: 7px 0 0; border: 0; border-top: 1px dashed var(--line); border-radius: 0;
+    background: none; color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .more-toggle:hover { border-color: var(--line); text-decoration: underline; }
+  .more-toggle::after {
+    content: ""; width: 6px; height: 6px; margin-top: -3px;
+    border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor;
+    transform: rotate(45deg); transition: transform 0.15s;
+  }
+  .more-toggle[aria-expanded="true"]::after { transform: rotate(225deg); margin-top: 3px; }
+  .logo-card { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .logo-thumb {
+    width: 44px; height: 44px; object-fit: contain; flex: none;
+    border: 1px solid var(--line); border-radius: 7px; background: #fff;
+  }
+  .logo-name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logo-btns { display: flex; gap: 4px; flex: none; }
+  .logo-err { color: var(--danger); font-size: 12px; }
+  .logo-err:empty { display: none; }
+  .logo-tune { margin-top: 4px; }
+  .logo-sub { font-size: 12.5px; color: var(--muted); width: 70px; flex: none; }
+  .logo-inv { font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  .logo-inv input { margin: 0; accent-color: var(--accent); }
+  .ctl-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .ctl-pair .ctl-hint { display: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after {
+    content: ""; width: 7px; height: 7px; margin-right: 4px;
+    border-right: 1.8px solid var(--muted); border-bottom: 1.8px solid var(--muted);
+    transform: rotate(45deg); transition: transform 0.15s;
+  }
+  details[open] summary::after { transform: rotate(225deg); }
+  summary .count { margin-left: auto; margin-right: 12px; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .group-body { padding: 4px 14px 12px; }
+
+  .pockets { margin-top: 6px; }
+  .pocket-head, .pocket-row {
+    display: grid; grid-template-columns: 64px repeat(6, minmax(0, 1fr)) 20px;
+    gap: 3px; align-items: center;
+  }
+  .pocket-head { color: var(--muted); font-size: 11px; padding: 0 2px 3px; }
+  .pocket-head span { text-align: center; }
+  .pocket-row { margin-bottom: 4px; }
+  .pocket-row select { padding: 4px 18px 4px 6px; background-position: right 6px center; font-size: 12.5px; }
+  .pocket-row input {
+    width: 100%; min-width: 0; padding: 4px 1px; text-align: center; font-size: 12px;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--field);
+    font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield;
+  }
+  .pocket-row input::-webkit-inner-spin-button,
+  .pocket-row input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .pocket-row input:focus { outline: 0; border-color: var(--accent); }
+  .pocket-row input:disabled { background: transparent; color: var(--faint); }
+  .pocket-row .del {
+    width: 20px; height: 22px; padding: 0; border: 0; border-radius: 6px;
+    background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .pocket-row .del:hover { background: #f1eeea; color: var(--danger); }
+  .add { margin-top: 4px; }
+  .pocket-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
+
+  .foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 22px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 12px;
+  }
+
+  button {
+    padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: #fff; cursor: pointer; white-space: nowrap;
+  }
+  button:hover { border-color: #cdc8c0; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #355d41; }
+  button.quiet { border-color: transparent; background: none; color: var(--muted); padding: 5px 8px; }
+  button.quiet:hover { background: #f1eeea; }
+  button:disabled { opacity: 0.55; cursor: progress; }
+
+  /* ---------------------------------------------------------------- stage */
+  .stage {
+    position: relative; min-width: 0; min-height: 0; overflow: hidden;
+    background: radial-gradient(ellipse 80% 70% at 50% 42%, #fbfbfa 0%, #ebebea 62%, #dedfdf 100%);
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+
+  .overlay {
+    position: absolute; left: 16px; right: 16px; top: 16px;
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px;
+    pointer-events: none;
+  }
+  .chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 5px 11px; border-radius: 999px; font-size: 12.5px;
+    background: rgba(255,255,255,0.86); border: 1px solid rgba(0,0,0,0.06);
+    backdrop-filter: blur(6px); font-variant-numeric: tabular-nums;
+  }
+  .chip b { font-weight: 600; }
+  .chip.chip-warn { background: #fdf3dc; color: #7a5a12; }
+  .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
+  .status {
+    flex: none; display: flex; align-items: center; gap: 8px; padding-top: 5px;
+    color: var(--muted); font-size: 12.5px;
+  }
+  .spinner {
+    width: 13px; height: 13px; border-radius: 50%;
+    border: 2px solid #cfd2d5; border-top-color: var(--accent);
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error {
+    flex-basis: 100%; max-width: 560px; padding: 11px 14px; pointer-events: auto;
+    background: var(--danger-bg); color: var(--danger);
+    border: 1px solid var(--danger-line); border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.06); font-size: 13px;
+  }
+  .error small { display: block; margin-top: 3px; color: var(--danger); opacity: 0.85; }
+
+  .dock {
+    position: absolute; left: 16px; right: 16px; bottom: 16px;
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px;
+    pointer-events: none;
+  }
+  .card {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    background: rgba(255,255,255,0.9); backdrop-filter: blur(8px);
+    border: 1px solid rgba(0,0,0,0.06); border-radius: 12px;
+    box-shadow: 0 2px 14px rgba(0,0,0,0.07); pointer-events: auto;
+  }
+  .card .lbl { font-size: 12.5px; color: var(--muted); padding-left: 4px; }
+  .card input[type=range] { width: 150px; flex: none; }
+  .card output { width: 44px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .downloads { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+
+  .hint {
+    margin-top: 6px; text-align: right; color: var(--muted); font-size: 12px;
+  }
+  button.quiet[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+  .splash {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    color: var(--muted); text-align: center; padding: 24px;
+  }
+  .splash code { background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 5px; }
+
+  @media (max-width: 820px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 58vh auto; height: auto; }
+    .stage { grid-row: 1; height: 58vh; }
+    .panel { grid-row: 2; border-right: 0; }
+  }
+</style>
+</head>
+<body>
+
+<aside class="panel">
+  <div class="scroll">
+    <header class="brand">
+      <h1>Hinged Case</h1>
+      <p>Hinged or press-fit hard case, printed in parts</p>
+    </header>
+
+    <div class="preset">
+      <label for="preset">Start from</label>
+      <select id="preset"><option value="">Choose a size…</option></select>
+    </div>
+
+    <div id="sections"></div>
+  </div>
+  <div class="foot">
+    <span id="engine">Connecting…</span>
+    <button class="quiet" id="reset" type="button">Reset all</button>
+  </div>
+</aside>
+
+<main class="stage">
+  <canvas id="view" aria-label="3D preview of the case. Drag to rotate, scroll to zoom, right-drag to pan."></canvas>
+  <div class="overlay">
+    <div class="chips" id="chips"></div>
+    <div class="side">
+      <div class="status" id="status"></div>
+      <div class="hint">Drag to rotate<br>Right-drag to pan · scroll to zoom</div>
+    </div>
+    <div class="error" id="error" role="alert" hidden></div>
+  </div>
+  <div class="splash" id="splash" hidden></div>
+  <div class="dock">
+    <div class="card">
+      <span class="lbl">Lid</span>
+      <input type="range" id="open" min="0" max="180" step="1" value="0" aria-label="Lid opening angle">
+      <output id="openOut">0°</output>
+      <button class="quiet" id="fit" type="button">Fit view</button>
+      <button class="quiet" id="spin" type="button" aria-pressed="false">Spin</button>
+    </div>
+    <div class="card downloads" id="downloads">
+      <span class="lbl">Download STL</span>
+      <button type="button" data-part="base">Base</button>
+      <button type="button" data-part="lid">Lid</button>
+      <button type="button" data-part="latch">Latch</button>
+      <button type="button" data-part="insert" hidden>Insert</button>
+      <button type="button" data-part="pins" hidden title="Every hinge and latch pin, cut to length">Pins</button>
+      <button type="button" data-part="baseinlay" hidden title="Side lettering inlay: load with the base as one object, separate filament">Base inlay</button>
+      <button type="button" data-part="text" hidden title="Inlay lettering and logo: load with the lid as one object, separate filament">Inlay</button>
+      <button type="button" data-part="all" class="primary">All parts (.zip)</button>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+/* ===================================================================== */
+/* Settings shown up front; everything else goes in its Customizer group  */
+/* ===================================================================== */
+// Each section holds every option for one part of the design. "main" is
+// always shown; "more" sits behind a More options toggle. A [a, b] pair
+// shares one row. Anything the .scad adds later that is not listed here
+// lands in an "Other" section, so nothing is ever lost.
+const SECTIONS = [
+  { id: "size", title: "Size", open: true, preset: true,
+    main: ["Inner_width", "Inner_depth", "Inner_height", "Lid_height"], more: [] },
+  { id: "lid", title: "Lid & closure", open: true,
+    main: ["Lid_style", "Include_latch", "Printed_pins", "Snap_bead"],
+    more: ["Hinge_count", "Hinge_screw_length", "Knuckle_rounding", "Pin_clearance",
+           "Latch_count", "Latch_screw_length", "Latch_drop", "Latch_preload", "Latch_rounding"] },
+  { id: "walls", title: "Walls & edges", open: false,
+    main: ["Wall", "Corner_radius", "Edge_chamfer"],
+    more: ["Floor_thickness", "Lid_top_thickness", "Lip_height", "Lip_thickness", "Rim_gap"] },
+  { id: "texture", title: "Texture", open: true,
+    main: ["Texture", "Tire_tread", "Pattern_size", "Pattern_depth", "Pattern_seed", "Groove_pitch", "Groove_depth"],
+    more: ["Pattern_gap", "Pattern_bevel", "Texture_margin",
+           "Texture_ends", "Texture_front", "Texture_back", "Texture_lid_top"] },
+  { id: "text", title: "Text", open: true,
+    main: ["Lid_text", "Text_face", "Text_style", "Text_position", "Text_font", "Text_size",
+           "Text_rotation"],
+    more: ["Text_depth", "Text_margin"] },
+  { id: "logo", title: "Lid logo", open: false,
+    main: ["Logo", "Logo_style", "Logo_position", "Logo_width", "Logo_rotation"],
+    more: ["Logo_depth", "Logo_margin"] },
+  { id: "inside", title: "Inside", open: false,
+    main: ["Dividers_x", "Dividers_y", "Include_insert", "Pockets"],
+    more: ["Divider_thickness", "Divider_height", "Insert_height", "Insert_clearance",
+           "Insert_finger_notches"] },
+  { id: "hardware", title: "Hardware fit", open: false, main: [], group: "Hardware", more: [] },
+  { id: "quality", title: "Quality", open: false, main: [], group: "Output", more: [] },
+];
+// Captions that describe only the option chosen, not every option at once.
+const HINTS = {
+  Texture: v => ({
+    none: "Smooth walls and lid.",
+    grooves: "Level grooves across the two end faces only.",
+    honeycomb: "Sunken hexagons.", diamond: "Sunken diamonds.",
+    dots: "Round dimples.", ribs: "Rounded flutes running up the walls.",
+    triangles: "Sunken three-sided pyramids that catch the light.",
+    "basket weave": "Blocks of three bars, alternating direction.",
+    chevron: "Zigzag grooves.",
+    "tread plate": "Raised lozenges, like a metal toolbox. The lid top may print a little rough.",
+    "tire tracks": "Off-road tire tracks. A bigger pattern size gives fewer, wider tracks.",
+    voronoi: "Irregular cells, like cracked stone.",
+    topographic: "Flowing contour lines, like a map.",
+  })[v.Texture] || "",
+  Tire_tread: v => ({
+    "mud terrain": "Long hooked lugs that lock together.",
+    "rock crawler": "Chunky, uneven blocks.",
+    tractor: "Long bars in a V.",
+    "all terrain": "Interlocked slanted bricks.",
+    sawtooth: "Wavy blades either side of a blocky centre.",
+    rally: "Arrows down the middle, square blocks at the edges.",
+  })[v.Tire_tread] || "",
+  Pattern_size: v => ({
+    honeycomb: "Across the flats of one cell", diamond: "Corner to corner",
+    dots: "Width of one dot", ribs: "Width of one rib",
+  })[v.Texture] || "Scales the whole pattern",
+  Lid_style: v => PRESS(v) ? "A separate lid that clicks shut over a bead round the lip."
+                           : "The lid swings on pin hinges along the back.",
+  Include_latch: v => v.Include_latch ? "A latch on the front holds the lid shut."
+                                      : "No latch: the lid rests shut on its lip.",
+  Printed_pins: v => v.Printed_pins
+    ? "Snap-in pins, cut to length. The hex head sits in the nut pocket, so no screws or nuts."
+    : "Off: use M3 screws and nuts.",
+  Text_style: v => ({
+    embossed: "Raised letters in a shallow recess. The lid still prints top-down, no supports.",
+    engraved: "Letters cut into the lid top.",
+    inlay: "Letters cut in and filled by a separate Text part. Print it in a second colour.",
+  })[v.Text_style] || "",
+  Text_face: v => v.Text_face === "lid top" ? "On top of the lid."
+                 : "Centred on the base's " + v.Text_face + (v.Text_face.includes("end") ? "." : " wall."),
+  Text_rotation: v => v.Text_rotation ? `Turned ${Math.abs(v.Text_rotation)}° ${v.Text_rotation > 0 ? "anticlockwise" : "clockwise"}.` : "Level.",
+  Logo_rotation: v => v.Logo_rotation ? `Turned ${Math.abs(v.Logo_rotation)}° ${v.Logo_rotation > 0 ? "anticlockwise" : "clockwise"}.` : "Level.",
+  Text_position: v => v.Text_position === "center" ? "Centred on the lid top."
+                     : "In the " + v.Text_position + " corner, as seen from the front.",
+  Logo_style: v => ({
+    embossed: "Raised in a shallow recess. The lid still prints top-down, no supports.",
+    engraved: "Cut into the lid top.",
+    inlay: "Cut in and filled by a separate Inlay part. Print it in a second colour.",
+  })[v.Logo_style] || "",
+  Logo_position: v => v.Logo_position === "center" ? "Centred on the lid top."
+                     : "In the " + v.Logo_position + " corner, as seen from the front.",
+};
+const cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+const SUMMARY = {
+  size: v => `${v.Inner_width} × ${v.Inner_depth} × ${v.Inner_height} mm inside`,
+  lid: v => PRESS(v) ? "Press-fit" : LATCH(v) ? "Hinged, latch" : "Hinged, no latch",
+  walls: v => `${v.Wall} mm wall · ${v.Corner_radius} mm corners`,
+  texture: v => v.Texture === "none" ? "None" : cap(v.Texture),
+  text: v => TEXT(v) ? `“${v.Lid_text.trim()}” · ${v.Text_face} · ${v.Text_style}` : "None",
+  logo: v => v.Logo ? `${v.Logo.name} · ${v.Logo_style}` : "None",
+  inside: v => [v.Dividers_x + v.Dividers_y ? `${v.Dividers_x + v.Dividers_y} dividers` : "",
+                v.Include_insert ? `insert, ${(v.Pockets || []).length} pockets` : ""]
+                 .filter(Boolean).join(" · ") || "Empty",
+  quality: v => v.Resolution != null ? `${v.Resolution} segments per circle` : "",
+};
+const LABELS = {
+  Inner_width: "Inside width", Inner_depth: "Inside depth", Inner_height: "Inside height",
+  Pattern_size: "Pattern size", Dividers_x: "Dividers across the width",
+  Dividers_y: "Dividers across the depth", Include_insert: "Insert with pockets",
+  Texture_ends: "Pattern on ends", Texture_front: "Pattern on front",
+  Texture_back: "Pattern on back", Texture_lid_top: "Pattern on lid top",
+  Lid_text: "Text", Text_position: "Position", Text_style: "Style", Text_font: "Font",
+  Text_size: "Letter height", Text_depth: "Depth", Text_margin: "Distance from edge",
+  Text_face: "Face", Text_rotation: "Rotation", Logo_rotation: "Rotation",
+  Logo_style: "Style", Logo_position: "Position", Logo_width: "Width", Logo_depth: "Depth",
+  Logo_margin: "Distance from edge",
+  Lid_style: "Lid style", Include_latch: "Latch", Printed_pins: "Printed pins", Pin_clearance: "Pin looseness", Snap_bead: "Snap bead",
+  Pattern_depth: "Pattern depth", Pattern_gap: "Gap between cells", Pattern_bevel: "Sloped sides", Pattern_seed: "Layout number", Tire_tread: "Tire tread",
+};
+const NO_UNIT = new Set(["Preset", "Dividers_x", "Dividers_y", "Resolution", "Hinge_count", "Latch_count", "Pattern_seed"]);
+const HONEY = v => !["none", "grooves"].includes(v.Texture);
+const BEVEL = v => ["honeycomb", "diamond", "basket weave", "chevron", "tread plate", "tire tracks", "voronoi"].includes(v.Texture);
+const SEEDED = v => ["voronoi", "topographic"].includes(v.Texture);
+const PRESS = v => v.Lid_style === "press-fit";
+const LATCH = v => v.Include_latch && !PRESS(v);
+const TEXT = v => (v.Lid_text || "").trim() !== "";
+const LOGO = v => !!v.Logo;
+const TOP_TEXT = v => TEXT(v) && v.Text_face === "lid top";
+const INLAY = v => (TOP_TEXT(v) && v.Text_style === "inlay") || (LOGO(v) && v.Logo_style === "inlay");
+const BASE_INLAY = v => TEXT(v) && !TOP_TEXT(v) && v.Text_style === "inlay";
+const DEPENDS = {
+  Pattern_size: HONEY, Pattern_gap: HONEY, Pattern_depth: HONEY, Pattern_bevel: BEVEL, Pattern_seed: SEEDED,
+  Tire_tread: v => v.Texture === "tire tracks",
+  Texture_ends: HONEY, Texture_front: HONEY, Texture_back: HONEY, Texture_lid_top: HONEY,
+  Texture_margin: HONEY,
+  Groove_pitch: v => v.Texture === "grooves", Groove_depth: v => v.Texture === "grooves",
+  Divider_thickness: v => v.Dividers_x + v.Dividers_y > 0,
+  Divider_height: v => v.Dividers_x + v.Dividers_y > 0,
+  Insert_height: v => v.Include_insert, Insert_clearance: v => v.Include_insert,
+  Insert_finger_notches: v => v.Include_insert, Pockets: v => v.Include_insert,
+  Printed_pins: v => !PRESS(v), Pin_clearance: v => !PRESS(v) && v.Printed_pins,
+  Include_latch: v => !PRESS(v), Hinge_count: v => !PRESS(v),
+  Hinge_screw_length: v => !PRESS(v), Knuckle_rounding: v => !PRESS(v),
+  Snap_bead: v => PRESS(v),
+  Text_face: TEXT, Text_position: TOP_TEXT, Text_style: TEXT, Text_size: TEXT, Text_font: TEXT,
+  Text_rotation: TEXT, Text_depth: TEXT,
+  Text_margin: v => TOP_TEXT(v) && v.Text_position !== "center",
+  Logo_rotation: LOGO,
+  Logo_style: LOGO, Logo_position: LOGO, Logo_width: LOGO, Logo_depth: LOGO,
+  Logo_margin: v => LOGO(v) && v.Logo_position !== "center",
+  Latch_count: LATCH, Latch_screw_length: LATCH, Latch_drop: LATCH,
+  Latch_preload: LATCH, Latch_rounding: LATCH,
+};
+const COLORS = { base: [0.29, 0.31, 0.34], lid: [0.40, 0.53, 0.38],
+                 latch: [0.83, 0.65, 0.17], insert: [0.82, 0.54, 0.24],
+                 text: [0.93, 0.90, 0.83], baseinlay: [0.93, 0.90, 0.83],
+                 pins: [0.75, 0.33, 0.18], latchpins: [0.75, 0.33, 0.18] };
+const STORE = "hinged-case-studio:v1";
+
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+let meta = null;           // parameter list from the server
+let values = {};           // current settings
+let defaults = {};
+const controls = {};       // name -> { row, set(v) }
+const params = {};         // name -> parameter description
+
+const labelFor = p => LABELS[p.name] || p.name.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+const unitFor = p => (p.type !== "number" || NO_UNIT.has(p.name)) ? "" : /angle/i.test(p.name) ? "°" : "mm";
+const decimals = step => { const s = String(step); return s.includes(".") ? s.split(".")[1].length : 0; };
+
+/* ===================================================================== */
+/* Controls                                                              */
+/* ===================================================================== */
+function changed(name, v, opts = {}) {
+  values[name] = v;
+  refreshDependencies();
+  save();
+  scheduleRender(opts.immediate ? 0 : 280);
+}
+
+function makeControl(p) {
+  const row = el("div", "ctl");
+  const head = el("div", "ctl-head");
+  const id = "p_" + p.name;
+  const label = el("label", "ctl-label", labelFor(p));
+  label.htmlFor = id;
+  head.append(label);
+  row.append(head);
+  let set;
+
+  if (p.type === "boolean") {
+    const sw = el("span", "switch");
+    const input = el("input");
+    input.type = "checkbox";
+    input.id = id;
+    sw.append(input, el("span", "track"));
+    head.append(sw);
+    input.addEventListener("change", () => changed(p.name, input.checked, { immediate: true }));
+    set = v => { input.checked = !!v; };
+    row._inputs = [input];
+  } else if (p.options) {
+    const line = el("div", "ctl-row");
+    const sel = el("select");
+    sel.id = id;
+    for (const o of p.options) {
+      const opt = el("option", null, o.name);
+      opt.value = String(o.value);
+      sel.append(opt);
+    }
+    line.append(sel);
+    row.append(line);
+    sel.addEventListener("change", () =>
+      changed(p.name, p.type === "number" ? Number(sel.value) : sel.value, { immediate: true }));
+    set = v => { sel.value = String(v); };
+    row._inputs = [sel];
+  } else if (p.type === "string") {
+    const line = el("div", "ctl-row");
+    const txt = el("input", "text");
+    txt.type = "text";
+    txt.id = id;
+    txt.maxLength = 40;
+    txt.placeholder = "No text";
+    txt.spellcheck = false;
+    line.append(txt);
+    row.append(line);
+    txt.addEventListener("input", () => changed(p.name, txt.value));
+    set = v => { if (txt.value !== v) txt.value = v ?? ""; };
+    row._inputs = [txt];
+  } else {
+    const line = el("div", "ctl-row");
+    const box = el("span", "num");
+    const num = el("input");
+    num.type = "number";
+    num.id = id;
+    num.step = p.step ?? "any";
+    box.append(num);
+    const unit = unitFor(p);
+    if (unit) box.append(el("span", null, unit));
+    let range = null;
+    if (p.min != null && p.max != null) {
+      range = el("input");
+      range.type = "range";
+      range.min = p.min; range.max = p.max; range.step = p.step ?? "any";
+      range.setAttribute("aria-label", labelFor(p));
+      line.append(range);
+      range.addEventListener("input", () => {
+        num.value = Number(range.value).toFixed(decimals(p.step ?? 1));
+        changed(p.name, Number(range.value));
+      });
+    }
+    line.append(box);
+    row.append(line);
+    num.addEventListener("change", () => {
+      let v = Number(num.value);
+      if (!Number.isFinite(v)) v = values[p.name];
+      set(v);
+      changed(p.name, v, { immediate: true });
+    });
+    set = v => {
+      num.value = Number(v).toFixed(decimals(p.step ?? 1));
+      if (range) range.value = v;
+    };
+    row._inputs = range ? [range, num] : [num];
+  }
+
+  if (p.caption || HINTS[p.name]) {
+    const hint = el("div", "ctl-hint", p.caption || "");
+    if (HINTS[p.name]) hint.dataset.live = p.name;
+    row.append(hint);
+  }
+  controls[p.name] = { row, set };
+  return row;
+}
+
+function makeLogo() {
+  const row = el("div", "ctl");
+  const head = el("div", "ctl-head");
+  head.append(el("span", "ctl-label", "Image"));
+  row.append(head);
+  const file = el("input");
+  file.type = "file";
+  file.accept = ".svg,.png,.jpg,.jpeg,.webp,.gif,.bmp,image/*";
+  file.hidden = true;
+  const card = el("div", "logo-card");
+  const thumb = el("img", "logo-thumb");
+  thumb.alt = "";
+  const name = el("div", "logo-name");
+  const pick = el("button", null, "Choose image…");
+  pick.type = "button";
+  const remove = el("button", "quiet", "Remove");
+  remove.type = "button";
+  const btns = el("div", "logo-btns");
+  btns.append(pick, remove);
+  card.append(thumb, name, btns);
+  const hint = el("div", "ctl-hint");
+  const err = el("div", "logo-err");
+  // Raster images only: what counts as the logo.
+  const tune = el("div", "logo-tune");
+  const thrRow = el("div", "ctl-row");
+  const thrLabel = el("span", "logo-sub", "Threshold");
+  const thr = el("input");
+  thr.type = "range"; thr.min = 0.05; thr.max = 0.95; thr.step = 0.05;
+  thr.setAttribute("aria-label", "Threshold");
+  thrRow.append(thrLabel, thr);
+  const invRow = el("label", "ctl-row logo-inv");
+  const inv = el("input");
+  inv.type = "checkbox";
+  invRow.append(inv, el("span", null, "Invert (use the light parts instead)"));
+  tune.append(thrRow, invRow);
+  row.append(card, hint, err, tune, file);
+
+  const draw = () => {
+    const L = values.Logo;
+    thumb.hidden = !L;
+    if (L) thumb.src = L.thumb || "";
+    name.textContent = L ? L.name : "No image";
+    remove.hidden = !L;
+    pick.textContent = L ? "Replace…" : "Choose image…";
+    tune.hidden = !L || L.kind !== "raster";
+    hint.textContent = !L ? "SVG works best. PNG and JPG are traced to an outline: dark parts, or the opaque parts of a transparent PNG, become the logo."
+                     : L.kind === "raster" ? "Traced from a picture. Adjust the threshold until the preview looks right."
+                     : "Vector artwork, used as drawn. Only filled shapes count.";
+    if (L) { thr.value = L.threshold; inv.checked = !!L.invert; }
+  };
+  const thumbFor = f => new Promise(res => {
+    const url = URL.createObjectURL(f);
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement("canvas");
+      const k = 96 / Math.max(im.naturalWidth || 96, im.naturalHeight || 96);
+      c.width = Math.max(1, Math.round((im.naturalWidth || 96) * k));
+      c.height = Math.max(1, Math.round((im.naturalHeight || 96) * k));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/png"));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); res(""); };
+    im.src = url;
+  });
+  pick.addEventListener("click", () => file.click());
+  remove.addEventListener("click", () => { values.Logo = null; err.textContent = ""; draw(); changed("Logo", null, { immediate: true }); });
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    file.value = "";
+    if (!f) return;
+    err.textContent = "";
+    pick.disabled = true;
+    pick.textContent = "Uploading…";
+    try {
+      const r = await fetch("/api/logo", { method: "POST", body: f });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "Upload failed");
+      values.Logo = { id: data.id, kind: data.kind, name: f.name, threshold: 0.5, invert: false,
+                      thumb: await thumbFor(f) };
+      changed("Logo", values.Logo, { immediate: true });
+    } catch (e) {
+      err.textContent = e.message;
+    } finally {
+      pick.disabled = false;
+      draw();
+    }
+  });
+  thr.addEventListener("input", () => { values.Logo.threshold = Number(thr.value); changed("Logo", values.Logo); });
+  inv.addEventListener("change", () => { values.Logo.invert = inv.checked; changed("Logo", values.Logo, { immediate: true }); });
+  controls.Logo = { row, set: () => draw() };
+  row._inputs = [];
+  return row;
+}
+
+function makePockets() {
+  const row = el("div", "ctl");
+  const head = el("div", "ctl-head");
+  head.append(el("span", "ctl-label", "Pockets"));
+  row.append(head);
+  row.append(el("div", "ctl-hint", "Cut into the top of the insert. X and Y are measured from the centre of the case."));
+  const wrap = el("div", "pockets");
+  const list = el("div");
+  const add = el("button", "add", "+ Add pocket");
+  add.type = "button";
+  wrap.append(list, add);
+  row.append(wrap);
+
+  const cols = ["X", "Y", "Width", "Depth", "Cut", "Radius"];
+  function draw() {
+    list.replaceChildren();
+    if (!values.Pockets.length) {
+      list.append(el("div", "pocket-note", "No pockets: the insert is a plain block."));
+      return;
+    }
+    const hd = el("div", "pocket-head");
+    hd.append(el("span", null, "Shape"));
+    for (const c of cols) hd.append(el("span", null, c));
+    hd.append(el("span"));
+    list.append(hd);
+    values.Pockets.forEach((pk, i) => {
+      const r = el("div", "pocket-row");
+      const sel = el("select");
+      for (const [v, t] of [["rect", "Rect"], ["circle", "Circle"]]) {
+        const o = el("option", null, t); o.value = v; sel.append(o);
+      }
+      sel.value = pk[0];
+      sel.setAttribute("aria-label", "Pocket " + (i + 1) + " shape");
+      sel.addEventListener("change", () => { pk[0] = sel.value; draw(); changed("Pockets", values.Pockets, { immediate: true }); });
+      r.append(sel);
+      for (let k = 1; k <= 6; k++) {
+        const inp = el("input");
+        inp.type = "number";
+        inp.step = "0.5";
+        inp.value = pk[k];
+        const circle = pk[0] === "circle";
+        if (circle && (k === 4 || k === 6)) inp.disabled = true;
+        const name = (circle && k === 3) ? "Diameter" : cols[k - 1];
+        inp.title = name;
+        inp.setAttribute("aria-label", "Pocket " + (i + 1) + " " + name);
+        inp.addEventListener("change", () => {
+          const v = Number(inp.value);
+          if (Number.isFinite(v)) pk[k] = v; else inp.value = pk[k];
+          changed("Pockets", values.Pockets, { immediate: true });
+        });
+        r.append(inp);
+      }
+      const del = el("button", "del", "×");
+      del.type = "button";
+      del.title = "Remove pocket";
+      del.setAttribute("aria-label", "Remove pocket " + (i + 1));
+      del.addEventListener("click", () => { values.Pockets.splice(i, 1); draw(); changed("Pockets", values.Pockets, { immediate: true }); });
+      r.append(del);
+      list.append(r);
+    });
+    if (values.Pockets.some(pk => pk[0] === "circle"))
+      list.append(el("div", "pocket-note", "For circles, Width is the diameter."));
+  }
+  add.addEventListener("click", () => {
+    values.Pockets.push(["rect", 0, 0, 30, 20, 10, 2]);
+    draw();
+    changed("Pockets", values.Pockets, { immediate: true });
+  });
+  controls.Pockets = { row, set: () => draw() };
+  row._inputs = [];
+  row._redraw = draw;
+  return row;
+}
+
+function buildForm() {
+  for (const p of meta.parameters) params[p.name] = p;
+  const placed = new Set(["Preset"]);
+  const put = (name, parent) => {
+    if (placed.has(name)) return;
+    if (name === "Pockets") { parent.append(makePockets()); placed.add(name); return; }
+    if (name === "Logo") { parent.append(makeLogo()); placed.add(name); return; }
+    if (!params[name]) return;
+    parent.append(makeControl(params[name]));
+    placed.add(name);
+  };
+  const sections = SECTIONS.map(sec => ({ ...sec,
+    main: sec.group ? meta.parameters.filter(p => p.group === sec.group).map(p => p.name) : sec.main }));
+  const listed = new Set(sections.flatMap(sec => [...sec.main, ...sec.more]));
+  const rest = meta.parameters.map(p => p.name).filter(n => !listed.has(n) && n !== "Preset");
+  if (rest.length) sections.push({ id: "other", title: "Other", main: rest, more: [] });
+
+  const host = $("#sections");
+  for (const sec of sections) {
+    const det = el("details", "sec");
+    det.dataset.section = sec.id;
+    det.open = false;   // every section starts collapsed
+    const sum = el("summary");
+    sum.append(el("span", "sec-title", sec.title), el("span", "sec-sum"));
+    const body = el("div", "group-body");
+    if (sec.preset) body.append($(".preset"));
+    for (const n of sec.main) put(n, body);
+    if (sec.more.length) {
+      const more = el("div", "more");
+      more.hidden = true;
+      for (const n of sec.more) put(n, more);
+      const btn = el("button", "more-toggle", "More options");
+      btn.type = "button";
+      btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", () => {
+        more.hidden = !more.hidden;
+        btn.setAttribute("aria-expanded", String(!more.hidden));
+        btn.textContent = more.hidden ? "More options" : "Fewer options";
+      });
+      body.append(btn, more);
+    }
+    det.append(sum, body);
+    host.append(det);
+  }
+
+  // Size presets fill the three inside dimensions.
+  const sel = $("#preset");
+  for (const o of params.Preset?.options || []) {
+    const m = /(\d+)x(\d+)x(\d+)/.exec(o.name);
+    if (!m) continue;
+    const opt = el("option", null, o.name.replace(/(\d+)x(\d+)x(\d+)/, "$1 × $2 × $3 mm"));
+    opt.value = [m[1], m[2], m[3]].join(",");
+    sel.append(opt);
+  }
+  sel.addEventListener("change", () => {
+    if (!sel.value) return;
+    const [w, d, h] = sel.value.split(",").map(Number);
+    Object.assign(values, { Inner_width: w, Inner_depth: d, Inner_height: h });
+    for (const n of ["Inner_width", "Inner_depth", "Inner_height"]) controls[n].set(values[n]);
+    sel.value = "";
+    save();
+    scheduleRender(0);
+  });
+}
+
+function applyValues() {
+  for (const [name, c] of Object.entries(controls)) c.set(values[name]);
+  refreshDependencies();
+}
+
+function refreshDependencies() {
+  for (const [name, test] of Object.entries(DEPENDS)) {
+    const c = controls[name];
+    if (!c) continue;
+    const on = !!test(values);
+    c.row.hidden = !on;
+    for (const i of c.row._inputs) i.disabled = !on;
+    c.row.querySelectorAll(".pockets input, .pockets select, .pockets button").forEach(i => {
+      if (!on) i.disabled = true;
+    });
+    if (on && name === "Pockets") c.row._redraw();
+  }
+  // A More options toggle with nothing relevant behind it is hidden.
+  for (const more of document.querySelectorAll(".more")) {
+    const btn = more.previousElementSibling;
+    btn.hidden = ![...more.children].some(r => !r.hidden);
+    if (btn.hidden && !more.hidden) btn.click();
+  }
+  for (const h of document.querySelectorAll(".ctl-hint[data-live]"))
+    h.textContent = HINTS[h.dataset.live](values);
+  for (const det of document.querySelectorAll("details.sec")) {
+    const f = SUMMARY[det.dataset.section];
+    det.querySelector(".sec-sum").textContent = f ? f(values) : "";
+  }
+  $('[data-part="insert"]').hidden = !values.Include_insert;
+  $('[data-part="latch"]').hidden = !LATCH(values);
+  $('[data-part="text"]').hidden = !INLAY(values);
+  $('[data-part="pins"]').hidden = PRESS(values) || !values.Printed_pins;
+  $('[data-part="baseinlay"]').hidden = !BASE_INLAY(values);
+  viewer.press = PRESS(values);
+  viewer.lift = (values.Lid_height || 20) + 15;
+  showOpen();
+  viewer.redraw();
+}
+
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify({ values, open: viewer.open })); } catch (_) {}
+}
+
+function restore() {
+  defaults = {};
+  for (const p of meta.parameters) defaults[p.name] = p.initial;
+  defaults.Preset = 0;
+  defaults.Pockets = meta.pockets;
+  defaults.Logo = null;
+  values = structuredClone(defaults);
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (saved && saved.values) {
+      for (const [k, v] of Object.entries(saved.values)) {
+        if (k === "Preset" || !(k in defaults)) continue;
+        if (k === "Logo") { if (v && typeof v === "object" && typeof v.id === "string") values.Logo = v; continue; }
+        if (k === "Pockets" ? Array.isArray(v) : typeof v === typeof defaults[k]) values[k] = v;
+      }
+      if (typeof saved.open === "number") viewer.open = saved.open;
+    }
+  } catch (_) {}
+}
+
+$("#reset").addEventListener("click", () => {
+  values = structuredClone(defaults);
+  applyValues();
+  save();
+  scheduleRender(0);
+});
+
+/* ===================================================================== */
+/* Rendering requests                                                    */
+/* ===================================================================== */
+let timer = null, inflight = false, queued = false, firstModel = true;
+
+function scheduleRender(delay) {
+  clearTimeout(timer);
+  timer = setTimeout(render, delay);
+}
+
+function payload() {
+  const v = {};
+  for (const p of meta.parameters) v[p.name] = values[p.name];
+  v.Preset = 0;
+  v.Pockets = values.Pockets;
+  const L = values.Logo;
+  v.Logo = L ? { id: L.id, threshold: L.threshold, invert: L.invert } : null;
+  return { values: v };
+}
+
+function setStatus(kind, text) {
+  const s = $("#status");
+  s.replaceChildren();
+  if (kind === "busy") s.append(el("span", "spinner"));
+  if (text) s.append(el("span", null, text));
+}
+
+function friendly(msg) {
+  for (const p of meta.parameters)
+    msg = msg.replace(new RegExp("\\b" + p.name + "\\b", "g"), "\u201c" + labelFor(p) + "\u201d");
+  return msg;
+}
+
+function showError(msg, note) {
+  const box = $("#error");
+  box.replaceChildren(el("div", null, friendly(msg)));
+  if (note) box.append(el("small", null, note));
+  box.hidden = false;
+}
+
+async function render() {
+  if (inflight) { queued = true; return; }
+  inflight = true;
+  setStatus("busy", "Rendering…");
+  try {
+    const res = await fetch("/api/render", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      showError(data.error || "Render failed.", firstModel ? "" : "Still showing the last version that worked.");
+      setStatus("", "Not rendered");
+    } else {
+      $("#error").hidden = true;
+      viewer.setModel(data);
+      firstModel = false;
+      showInfo(data);
+      setStatus("", "Rendered in " + (data.ms / 1000).toFixed(1) + " s");
+    }
+  } catch (err) {
+    showError("Lost contact with the Case Studio server.", "Is case_studio.py still running?");
+    setStatus("", "Offline");
+  } finally {
+    inflight = false;
+    if (queued) { queued = false; render(); }
+  }
+}
+
+function showInfo(data) {
+  const chips = $("#chips");
+  chips.replaceChildren();
+  const add = (label, text) => {
+    if (!text) return;
+    const c = el("span", "chip");
+    c.append(el("b", null, label + " "), document.createTextNode(text));
+    chips.append(c);
+  };
+  const tidy = s => s && s.replace(/ x /g, " × ").replace(/M3x(\d+)/g, "M3×$1");
+  const i = data.info || {};
+  add("Outside", tidy((i.outer || "").replace(" mm body;", " mm;")));
+  add("Base", i.base && i.base.replace(/;\s*LID/i, " · lid"));
+  add("Hardware", tidy(i.hardware));
+  if (i.texture) {
+    const [kind, rest] = i.texture.split(": ");
+    add(kind.charAt(0).toUpperCase() + kind.slice(1), (rest || "").replace("cells;", "cells ·"));
+  }
+  if (i.fit) {
+    add("Shrunk to fit", i.fit);
+    chips.lastChild.classList.add("chip-warn");
+  }
+  const latch = $('[data-part="latch"]');
+  latch.textContent = data.latches > 1 ? "Latch ×" + data.latches : "Latch";
+}
+
+for (const b of document.querySelectorAll("#downloads button")) {
+  b.addEventListener("click", async () => {
+    const label = b.textContent;
+    b.disabled = true;
+    b.textContent = "Preparing…";
+    try {
+      const res = await fetch("/api/export", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload(), part: b.dataset.part }),
+      });
+      if (!res.ok) {
+        let msg = "Export failed.";
+        try { msg = (await res.json()).error || msg; } catch (_) {}
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      const m = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+      const a = el("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = m ? m[1] : b.dataset.part + ".stl";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch (err) {
+      showError(err.message || "Export failed.");
+    } finally {
+      b.disabled = false;
+      b.textContent = label;
+    }
+  });
+}
+
+/* ===================================================================== */
+/* 3D viewer (WebGL2, no libraries)                                      */
+/* ===================================================================== */
+const V3 = {
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  scale: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+};
+const M4 = {
+  ident: () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+  mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++)
+      for (let r = 0; r < 4; r++) {
+        let s = 0;
+        for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+        o[c * 4 + r] = s;
+      }
+    return o;
+  },
+  persp(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+  },
+  lookAt(eye, target, up) {
+    const z = V3.norm(V3.sub(eye, target)), x = V3.norm(V3.cross(up, z)), y = V3.cross(z, x);
+    return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0,
+                             -V3.dot(x, eye), -V3.dot(y, eye), -V3.dot(z, eye), 1]);
+  },
+  trans(x, y, z) { const m = M4.ident(); m[12] = x; m[13] = y; m[14] = z; return m; },
+  rotX(a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
+  },
+  // Rotation about a line parallel to X through (0, y, z); same sense as
+  // OpenSCAD's rotate([deg, 0, 0]).
+  aboutX(deg, y, z) {
+    return M4.mul(M4.trans(0, y, z), M4.mul(M4.rotX(deg * Math.PI / 180), M4.trans(0, -y, -z)));
+  },
+};
+
+function parseSTL(buf) {
+  const dv = new DataView(buf);
+  const n = buf.byteLength >= 84 ? dv.getUint32(80, true) : 0;
+  let verts;
+  if (84 + n * 50 === buf.byteLength) {
+    verts = new Float32Array(n * 9);
+    for (let i = 0, o = 0; i < n; i++) {
+      const b = 84 + i * 50 + 12;
+      for (let k = 0; k < 9; k++) verts[o++] = dv.getFloat32(b + k * 4, true);
+    }
+  } else {
+    const nums = [];
+    const re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+    const text = new TextDecoder().decode(buf);
+    let m;
+    while ((m = re.exec(text))) nums.push(+m[1], +m[2], +m[3]);
+    verts = new Float32Array(nums);
+  }
+  // Interleave position + flat face normal.
+  const tris = verts.length / 9;
+  const out = new Float32Array(tris * 18);
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let t = 0; t < tris; t++) {
+    const v = t * 9;
+    const ax = verts[v], ay = verts[v + 1], az = verts[v + 2];
+    const ux = verts[v + 3] - ax, uy = verts[v + 4] - ay, uz = verts[v + 5] - az;
+    const wx = verts[v + 6] - ax, wy = verts[v + 7] - ay, wz = verts[v + 8] - az;
+    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    for (let k = 0; k < 3; k++) {
+      const o = t * 18 + k * 6, x = verts[v + k * 3], y = verts[v + k * 3 + 1], z = verts[v + k * 3 + 2];
+      out[o] = x; out[o + 1] = y; out[o + 2] = z;
+      out[o + 3] = nx; out[o + 4] = ny; out[o + 5] = nz;
+      if (x < min[0]) min[0] = x; if (y < min[1]) min[1] = y; if (z < min[2]) min[2] = z;
+      if (x > max[0]) max[0] = x; if (y > max[1]) max[1] = y; if (z > max[2]) max[2] = z;
+    }
+  }
+  return { data: out, count: tris * 3, min, max };
+}
+
+const viewer = (() => {
+  const canvas = $("#view");
+  const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
+  const api = { open: 0, press: false, lift: 35, setModel() {}, fit() {}, redraw() {}, setSpin() {} };
+  if (!gl) {
+    const s = $("#splash");
+    s.textContent = "This browser has no WebGL2, so the 3D preview is off. Downloads still work.";
+    s.hidden = false;
+    return api;
+  }
+
+  function program(vs, fs) {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(p, sh);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+
+  const solid = program(`#version 300 es
+    in vec3 aPos; in vec3 aNrm;
+    uniform mat4 uProj, uView, uModel;
+    out vec3 vN; out vec3 vW;
+    void main() {
+      vec4 w = uModel * vec4(aPos, 1.0);
+      vW = w.xyz;
+      vN = mat3(uModel) * aNrm;
+      gl_Position = uProj * uView * w;
+    }`, `#version 300 es
+    precision highp float;
+    in vec3 vN; in vec3 vW;
+    uniform vec3 uColor, uKey, uFill, uEye;
+    out vec4 outColor;
+    void main() {
+      vec3 n = normalize(vN);
+      if (!gl_FrontFacing) n = -n;
+      vec3 v = normalize(uEye - vW);
+      float key = max(dot(n, uKey), 0.0);
+      float fill = max(dot(n, uFill), 0.0);
+      float sky = 0.5 + 0.5 * n.z;
+      float spec = pow(max(dot(n, normalize(uKey + v)), 0.0), 48.0);
+      float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+      vec3 c = uColor * (0.24 + 0.20 * sky + 0.66 * key + 0.22 * fill) + vec3(0.14 * spec + 0.05 * rim);
+      outColor = vec4(c, 1.0);
+    }`);
+  const flat = program(`#version 300 es
+    in vec3 aPos; uniform mat4 uProj, uView;
+    void main() { gl_Position = uProj * uView * vec4(aPos, 1.0); }`, `#version 300 es
+    precision mediump float; uniform vec4 uColor; out vec4 outColor;
+    void main() { outColor = uColor; }`);
+
+  const loc = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
+  const U = loc(solid, ["uProj", "uView", "uModel", "uColor", "uKey", "uFill", "uEye"]);
+  const UF = loc(flat, ["uProj", "uView", "uColor"]);
+  const aPos = gl.getAttribLocation(solid, "aPos"), aNrm = gl.getAttribLocation(solid, "aNrm");
+  const fPos = gl.getAttribLocation(flat, "aPos");
+
+  let meshes = {};          // part -> { vao, buf, count, min, max }
+  let grid = null;          // { vao, buf, minor, major }
+  let axes = null;
+  let bounds = null;
+  let fittedSize = 0;      // model size when the view was last fitted
+  const cam = { theta: 235 * Math.PI / 180, phi: 24 * Math.PI / 180, dist: 320, target: [0, 0, 25], fov: 32 * Math.PI / 180 };
+  let dirty = true;
+
+  function upload(mesh) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(aNrm);
+    gl.vertexAttribPointer(aNrm, 3, gl.FLOAT, false, 24, 12);
+    gl.bindVertexArray(null);
+    return { vao, buf, count: mesh.count, min: mesh.min, max: mesh.max };
+  }
+
+  function buildGrid(min, max) {
+    const step = 10;
+    const ext = Math.max(max[0] - min[0], max[1] - min[1]) * 0.85 + 40;
+    const half = Math.ceil(ext / step) * step;
+    const cx = Math.round((min[0] + max[0]) / 2 / step) * step;
+    const cy = Math.round((min[1] + max[1]) / 2 / step) * step;
+    const minor = [], major = [];
+    for (let d = -half; d <= half + 1e-6; d += step) {
+      const list = (Math.round(d / step) % 5 === 0) ? major : minor;
+      list.push(cx + d, cy - half, -0.05, cx + d, cy + half, -0.05);
+      list.push(cx - half, cy + d, -0.05, cx + half, cy + d, -0.05);
+    }
+    const all = new Float32Array(minor.concat(major));
+    if (grid) { gl.deleteBuffer(grid.buf); gl.deleteVertexArray(grid.vao); }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(fPos);
+    gl.vertexAttribPointer(fPos, 3, gl.FLOAT, false, 12, 0);
+    gl.bindVertexArray(null);
+    grid = { vao, buf, minor: minor.length / 3, major: major.length / 3 };
+  }
+
+  api.setModel = data => {
+    for (const m of Object.values(meshes)) { gl.deleteBuffer(m.buf); gl.deleteVertexArray(m.vao); }
+    meshes = {};
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const [part, b64] of Object.entries(data.parts)) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const mesh = parseSTL(bytes.buffer);
+      if (!mesh.count) continue;
+      meshes[part] = upload(mesh);
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], mesh.min[k]); max[k] = Math.max(max[k], mesh.max[k]); }
+    }
+    axes = data.axes;
+    if (Number.isFinite(min[0])) {
+      bounds = { min, max };
+      buildGrid(min, max);
+      // Refit after a big change in size (a preset, a typed-in dimension),
+      // but leave the camera alone for small slider moves.
+      const ratio = diag(bounds) / (fittedSize || 1);
+      if (!fittedSize || ratio > 1.3 || ratio < 0.77) api.fit();
+    }
+    dirty = true;
+  };
+
+  const diag = b => Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+
+  // Bounding box of everything as drawn, lid at its current angle included.
+  function drawnBounds() {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const [part, m] of Object.entries(meshes)) {
+      const model = modelFor(part);
+      for (let c = 0; c < 8; c++) {
+        const p = [c & 1 ? m.max[0] : m.min[0], c & 2 ? m.max[1] : m.min[1], c & 4 ? m.max[2] : m.min[2]];
+        for (let k = 0; k < 3; k++) {
+          const v = model[k] * p[0] + model[4 + k] * p[1] + model[8 + k] * p[2] + model[12 + k];
+          min[k] = Math.min(min[k], v); max[k] = Math.max(max[k], v);
+        }
+      }
+    }
+    return Number.isFinite(min[0]) ? { min, max } : null;
+  }
+
+  function modelFor(part) {
+    const onLid = part === "lid" || part === "text" || part === "latchpins";
+    if (onLid && api.press) return M4.trans(0, 0, api.open / 180 * api.lift);
+    if (!axes || (!onLid && part !== "latch")) return M4.ident();
+    const lid = M4.aboutX(-api.open, axes.hinge[0], axes.hinge[1]);
+    if (onLid) return lid;
+    return M4.mul(lid, M4.aboutX(-Math.min(32, api.open * 3), axes.latch[0], axes.latch[1]));
+  }
+
+  api.fit = () => {
+    const b = drawnBounds();
+    if (!b) return;
+    fittedSize = diag(bounds);
+    const { min, max } = b;
+    cam.target = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+    const r = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const fov = Math.min(cam.fov, 2 * Math.atan(Math.tan(cam.fov / 2) * aspect));
+    cam.dist = r / Math.sin(fov / 2) * 1.08;
+    dirty = true;
+  };
+  api.redraw = () => { dirty = true; };
+
+  function eye() {
+    const c = Math.cos(cam.phi);
+    return [cam.target[0] + cam.dist * c * Math.cos(cam.theta),
+            cam.target[1] + cam.dist * c * Math.sin(cam.theta),
+            cam.target[2] + cam.dist * Math.sin(cam.phi)];
+  }
+
+  function draw() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+
+    const e = eye();
+    const proj = M4.persp(cam.fov, w / Math.max(1, h), Math.max(0.5, cam.dist / 200), cam.dist * 20);
+    const view = M4.lookAt(e, cam.target, [0, 0, 1]);
+    const f = V3.norm(V3.sub(cam.target, e));
+    const r = V3.norm(V3.cross(f, [0, 0, 1]));
+    const u = V3.cross(r, f);
+    const key = V3.norm(V3.add(V3.add(V3.scale(r, -0.45), V3.scale(u, 0.8)), V3.scale(f, -0.55)));
+    const fill = V3.norm(V3.add(V3.add(V3.scale(r, 0.75), V3.scale(u, -0.05)), V3.scale(f, -0.5)));
+
+    if (grid) {
+      gl.useProgram(flat);
+      gl.uniformMatrix4fv(UF.uProj, false, proj);
+      gl.uniformMatrix4fv(UF.uView, false, view);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(grid.vao);
+      gl.uniform4f(UF.uColor, 0, 0, 0, 0.055);
+      gl.drawArrays(gl.LINES, 0, grid.minor);
+      gl.uniform4f(UF.uColor, 0, 0, 0, 0.11);
+      gl.drawArrays(gl.LINES, grid.minor, grid.major);
+      gl.disable(gl.BLEND);
+    }
+
+    gl.useProgram(solid);
+    gl.uniformMatrix4fv(U.uProj, false, proj);
+    gl.uniformMatrix4fv(U.uView, false, view);
+    gl.uniform3fv(U.uKey, key);
+    gl.uniform3fv(U.uFill, fill);
+    gl.uniform3fv(U.uEye, e);
+    for (const [part, m] of Object.entries(meshes)) {
+      gl.uniformMatrix4fv(U.uModel, false, modelFor(part));
+      gl.uniform3fv(U.uColor, COLORS[part] || [0.6, 0.6, 0.6]);
+      gl.bindVertexArray(m.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, m.count);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  let spinning = false, last = 0;
+  api.setSpin = on => { spinning = on; };
+  (function loop(t) {
+    if (spinning && last) { cam.theta -= (t - last) * 0.0005; dirty = true; }
+    last = t || 0;
+    if (dirty) { dirty = false; draw(); }
+    requestAnimationFrame(loop);
+  })();
+  new ResizeObserver(() => { dirty = true; }).observe(canvas);
+
+  // Orbit: drag to rotate, right-drag or shift-drag to pan, wheel to zoom.
+  let drag = null;
+  canvas.addEventListener("contextmenu", ev => ev.preventDefault());
+  canvas.addEventListener("pointerdown", ev => {
+    canvas.setPointerCapture(ev.pointerId);
+    drag = { x: ev.clientX, y: ev.clientY, pan: ev.button === 2 || ev.button === 1 || ev.shiftKey };
+    canvas.classList.add("dragging");
+  });
+  canvas.addEventListener("pointermove", ev => {
+    if (!drag) return;
+    const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    if (drag.pan) {
+      const e = eye();
+      const f = V3.norm(V3.sub(cam.target, e));
+      const r = V3.norm(V3.cross(f, [0, 0, 1]));
+      const u = V3.cross(r, f);
+      const k = cam.dist * Math.tan(cam.fov / 2) * 2 / Math.max(1, canvas.clientHeight);
+      cam.target = V3.add(cam.target, V3.add(V3.scale(r, -dx * k), V3.scale(u, dy * k)));
+    } else {
+      cam.theta -= dx * 0.008;
+      cam.phi = Math.max(-0.25, Math.min(1.5, cam.phi + dy * 0.008));
+    }
+    dirty = true;
+  });
+  const end = () => { drag = null; canvas.classList.remove("dragging"); };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+  canvas.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    cam.dist = Math.max(15, Math.min(6000, cam.dist * Math.exp(ev.deltaY * 0.0012)));
+    dirty = true;
+  }, { passive: false });
+  canvas.addEventListener("dblclick", () => api.fit());
+
+  return api;
+})();
+
+const openInput = $("#open");
+function showOpen() {
+  $("#openOut").textContent = viewer.press
+    ? Math.round(viewer.open / 180 * viewer.lift) + " mm" : viewer.open + "°";
+}
+openInput.addEventListener("input", () => {
+  viewer.open = Number(openInput.value);
+  showOpen();
+  viewer.redraw();
+  save();
+});
+$("#fit").addEventListener("click", () => viewer.fit());
+const spinBtn = $("#spin");
+function setSpin(on) {
+  spinBtn.setAttribute("aria-pressed", String(on));
+  viewer.setSpin(on);
+}
+spinBtn.addEventListener("click", () => setSpin(spinBtn.getAttribute("aria-pressed") !== "true"));
+$("#view").addEventListener("pointerdown", () => setSpin(false));
+
+/* ===================================================================== */
+/* Start                                                                 */
+/* ===================================================================== */
+(async function init() {
+  try {
+    const res = await fetch("/api/params");
+    meta = await res.json();
+    if (!res.ok) throw new Error(meta.error || "The server could not read the .scad file.");
+  } catch (err) {
+    const s = $("#splash");
+    s.replaceChildren();
+    const box = el("div");
+    box.append(el("p", null, location.protocol === "file:"
+      ? "Open this page through the studio server, not as a file."
+      : (err.message || "Cannot reach the studio server.")));
+    const p = el("p");
+    p.append("Start it with ", el("code", null, "python case_studio.py"), " in the containers folder.");
+    box.append(p);
+    s.append(box);
+    s.hidden = false;
+    $("#engine").textContent = "Not connected";
+    return;
+  }
+  $("#engine").textContent = meta.openscad;
+  restore();
+  buildForm();
+  applyValues();
+  openInput.value = viewer.open;
+  showOpen();
+  render();
+})();
+</script>
+</body>
+</html>
