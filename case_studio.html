@@ -180,6 +180,20 @@
   }
   .pocket-row .del:hover { background: #f1eeea; color: var(--danger); }
   .add { margin-top: 4px; }
+
+  .tray-edge { text-align: center; color: var(--muted); font-size: 11px; line-height: 1.6; }
+  .tray-grid {
+    position: relative; display: grid; gap: 3px; padding: 3px; margin-top: 4px;
+    border-radius: 8px; background: #b9793a; touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .tray-cell {
+    min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px; overflow: hidden;
+    background: #fdf6ee; color: #7a4c1f; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer;
+  }
+  .tray-cell:hover { background: #f8e8d5; }
+  .tray-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tray-cell.sel, .tray-cell.pick { background: var(--accent); color: #fff; }
+  .tray-btns { display: flex; gap: 6px; margin-top: 6px; }
   .pocket-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
 
   .foot {
@@ -321,6 +335,7 @@
       <button type="button" data-part="lid">Lid</button>
       <button type="button" data-part="latch">Latch</button>
       <button type="button" data-part="insert" hidden>Insert</button>
+      <button type="button" data-part="tray" hidden>Tray</button>
       <button type="button" data-part="pins" hidden title="Every hinge and latch pin, cut to length">Pins</button>
       <button type="button" data-part="baseinlay" hidden title="Side lettering inlay: load with the base as one object, separate filament">Base inlay</button>
       <button type="button" data-part="text" hidden title="Inlay lettering and logo: load with the lid as one object, separate filament">Inlay</button>
@@ -361,14 +376,18 @@ const SECTIONS = [
     main: ["Logo", "Logo_style", "Logo_position", "Logo_width", "Logo_rotation"],
     more: ["Logo_depth", "Logo_margin"] },
   { id: "inside", title: "Inside", open: false,
-    main: ["Dividers_x", "Dividers_y", "Include_insert", "Pockets"],
+    main: ["Include_tray", "Tray_columns", "Tray_rows", "Tray_merges",
+           "Dividers_x", "Dividers_y", "Include_insert", "Pockets"],
     more: ["Divider_thickness", "Divider_height", "Insert_height", "Insert_clearance",
-           "Insert_finger_notches"] },
+           "Insert_finger_notches", "Tray_wall", "Tray_floor"] },
   { id: "hardware", title: "Hardware fit", open: false, main: [], group: "Hardware", more: [] },
   { id: "quality", title: "Quality", open: false, main: [], group: "Output", more: [] },
 ];
 // Captions that describe only the option chosen, not every option at once.
 const HINTS = {
+  Include_tray: v => v.Include_tray
+    ? "Drops into the base and lifts out by its walls. Built-in dividers and the insert are off while it is on."
+    : "A thin-walled tray that lifts out, with pockets you can join into bigger ones.",
   Texture: v => ({
     none: "Smooth walls and lid.",
     grooves: "Level grooves across the two end faces only.",
@@ -428,7 +447,7 @@ const SUMMARY = {
   texture: v => v.Texture === "none" ? "None" : cap(v.Texture),
   text: v => TEXT(v) ? `“${v.Lid_text.trim()}” · ${v.Text_face} · ${v.Text_style}` : "None",
   logo: v => v.Logo ? `${v.Logo.name} · ${v.Logo_style}` : "None",
-  inside: v => [v.Dividers_x + v.Dividers_y ? `${v.Dividers_x + v.Dividers_y} dividers` : "",
+  inside: v => v.Include_tray ? `lift-out tray, ${trayPockets(v).length} pockets` : [v.Dividers_x + v.Dividers_y ? `${v.Dividers_x + v.Dividers_y} dividers` : "",
                 v.Include_insert ? `insert, ${(v.Pockets || []).length} pockets` : ""]
                  .filter(Boolean).join(" · ") || "Empty",
   quality: v => v.Resolution != null ? `${v.Resolution} segments per circle` : "",
@@ -437,6 +456,8 @@ const LABELS = {
   Inner_width: "Inside width", Inner_depth: "Inside depth", Inner_height: "Inside height",
   Pattern_size: "Pattern size", Dividers_x: "Dividers across the width",
   Dividers_y: "Dividers across the depth", Include_insert: "Insert with pockets",
+  Include_tray: "Lift-out divider tray", Tray_columns: "Columns", Tray_rows: "Rows",
+  Tray_wall: "Tray wall thickness", Tray_floor: "Tray floor thickness", Insert_clearance: "Gap to the base wall",
   Texture_ends: "Pattern on ends", Texture_front: "Pattern on front",
   Texture_back: "Pattern on back", Texture_lid_top: "Pattern on lid top",
   Lid_text: "Text", Text_position: "Position", Text_style: "Style", Text_font: "Font",
@@ -447,7 +468,7 @@ const LABELS = {
   Lid_style: "Lid style", Include_latch: "Latch", Printed_pins: "Printed pins", Pin_clearance: "Pin looseness", Snap_bead: "Snap bead",
   Pattern_depth: "Pattern depth", Pattern_gap: "Gap between cells", Pattern_bevel: "Sloped sides", Pattern_seed: "Layout number", Tire_tread: "Tire tread",
 };
-const NO_UNIT = new Set(["Preset", "Dividers_x", "Dividers_y", "Resolution", "Hinge_count", "Latch_count", "Pattern_seed"]);
+const NO_UNIT = new Set(["Preset", "Dividers_x", "Dividers_y", "Tray_columns", "Tray_rows", "Resolution", "Hinge_count", "Latch_count", "Pattern_seed"]);
 const HONEY = v => !["none", "grooves"].includes(v.Texture);
 const BEVEL = v => ["honeycomb", "diamond", "basket weave", "chevron", "tread plate", "tire tracks", "voronoi"].includes(v.Texture);
 const SEEDED = v => ["voronoi", "topographic"].includes(v.Texture);
@@ -458,16 +479,20 @@ const LOGO = v => !!v.Logo;
 const TOP_TEXT = v => TEXT(v) && v.Text_face === "lid top";
 const INLAY = v => (TOP_TEXT(v) && v.Text_style === "inlay") || (LOGO(v) && v.Logo_style === "inlay");
 const BASE_INLAY = v => TEXT(v) && !TOP_TEXT(v) && v.Text_style === "inlay";
+const TRAY = v => !!v.Include_tray;
+const INSERT = v => v.Include_insert && !TRAY(v);
 const DEPENDS = {
+  Tray_columns: TRAY, Tray_rows: TRAY, Tray_merges: TRAY, Tray_wall: TRAY, Tray_floor: TRAY,
+  Dividers_x: v => !TRAY(v), Dividers_y: v => !TRAY(v), Include_insert: v => !TRAY(v),
   Pattern_size: HONEY, Pattern_gap: HONEY, Pattern_depth: HONEY, Pattern_bevel: BEVEL, Pattern_seed: SEEDED,
   Tire_tread: v => v.Texture === "tire tracks",
   Texture_ends: HONEY, Texture_front: HONEY, Texture_back: HONEY, Texture_lid_top: HONEY,
   Texture_margin: HONEY,
   Groove_pitch: v => v.Texture === "grooves", Groove_depth: v => v.Texture === "grooves",
-  Divider_thickness: v => v.Dividers_x + v.Dividers_y > 0,
-  Divider_height: v => v.Dividers_x + v.Dividers_y > 0,
-  Insert_height: v => v.Include_insert, Insert_clearance: v => v.Include_insert,
-  Insert_finger_notches: v => v.Include_insert, Pockets: v => v.Include_insert,
+  Divider_thickness: v => !TRAY(v) && v.Dividers_x + v.Dividers_y > 0,
+  Divider_height: v => !TRAY(v) && v.Dividers_x + v.Dividers_y > 0,
+  Insert_height: INSERT, Insert_clearance: v => INSERT(v) || TRAY(v),
+  Insert_finger_notches: INSERT, Pockets: INSERT,
   Printed_pins: v => !PRESS(v), Pin_clearance: v => !PRESS(v) && v.Printed_pins,
   Include_latch: v => !PRESS(v), Hinge_count: v => !PRESS(v),
   Hinge_screw_length: v => !PRESS(v), Knuckle_rounding: v => !PRESS(v),
@@ -482,7 +507,7 @@ const DEPENDS = {
   Latch_preload: LATCH, Latch_snap: LATCH, Latch_rounding: LATCH,
 };
 const COLORS = { base: [0.29, 0.31, 0.34], lid: [0.40, 0.53, 0.38],
-                 latch: [0.83, 0.65, 0.17], insert: [0.82, 0.54, 0.24],
+                 latch: [0.83, 0.65, 0.17], insert: [0.82, 0.54, 0.24], tray: [0.82, 0.54, 0.24],
                  text: [0.93, 0.90, 0.83], baseinlay: [0.93, 0.90, 0.83],
                  pins: [0.75, 0.33, 0.18], latchpins: [0.75, 0.33, 0.18] };
 const STORE = "hinged-case-studio:v1";
@@ -510,6 +535,10 @@ const decimals = step => { const s = String(step); return s.includes(".") ? s.sp
 /* ===================================================================== */
 function changed(name, v, opts = {}) {
   values[name] = v;
+  if (name === "Include_tray" && v && viewer.open < 45) {   // open the lid to show it
+    viewer.open = 105;
+    $("#open").value = 105;
+  }
   refreshDependencies();
   save();
   scheduleRender(opts.immediate ? 0 : 280);
@@ -778,12 +807,135 @@ function makePockets() {
   return row;
 }
 
+/* The tray grid. A pocket is [column, row, columns wide, rows deep], counted
+   from 0 at the front left, as in the .scad; the page draws the back on top. */
+function trayMerges(v) {
+  const C = v.Tray_columns, R = v.Tray_rows;
+  return (v.Tray_merges || []).filter(m => m[0] < C && m[1] < R)
+    .map(([c, r, w, d]) => [c, r, Math.min(w, C - c), Math.min(d, R - r)])
+    .filter(m => m[2] * m[3] > 1);
+}
+const trayHits = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+function trayPockets(v) {
+  const joined = trayMerges(v), out = [...joined];
+  for (let r = v.Tray_rows - 1; r >= 0; r--)
+    for (let c = 0; c < v.Tray_columns; c++)
+      if (!joined.some(m => trayHits(m, [c, r, 1, 1]))) out.push([c, r, 1, 1]);
+  return out.sort((a, b) => (b[1] + b[3]) - (a[1] + a[3]) || a[0] - b[0]);
+}
+// Smallest rectangle round a and b that cuts through no joined pocket.
+function traySpan(a, b, joined) {
+  let box = a;
+  const grow = m => {
+    const c = Math.min(box[0], m[0]), r = Math.min(box[1], m[1]);
+    box = [c, r, Math.max(box[0] + box[2], m[0] + m[2]) - c, Math.max(box[1] + box[3], m[1] + m[3]) - r];
+  };
+  grow(b);
+  for (let was = ""; was !== String(box);) {
+    was = String(box);
+    for (const m of joined) if (trayHits(m, box)) grow(m);
+  }
+  return box;
+}
+
+function makeTrayGrid() {
+  const row = el("div", "ctl");
+  const head = el("div", "ctl-head");
+  head.append(el("span", "ctl-label", "Pocket layout"));
+  const hint = el("div", "ctl-hint");
+  hint.setAttribute("aria-live", "polite");
+  const grid = el("div", "tray-grid");
+  const btns = el("div", "tray-btns");
+  const split = el("button", "add", "Split pocket"), clear = el("button", "add", "Split all");
+  split.type = clear.type = "button";
+  btns.append(split, clear);
+  row.append(head, hint, el("div", "tray-edge", "Back"), grid, el("div", "tray-edge", "Front"), btns);
+
+  let sel = null, start = null, span = null;
+  const same = (a, b) => String(a) === String(b);
+  const commit = merges => { sel = null; changed("Tray_merges", merges, { immediate: true }); };
+  const join = box => commit([...trayMerges(values).filter(m => !trayHits(m, box)), box]);
+
+  function draw() {
+    const C = values.Tray_columns, R = values.Tray_rows, t = values.Tray_wall, gap = 2 * values.Insert_clearance;
+    const cw = (values.Inner_width - gap - (C + 1) * t) / C, cd = (values.Inner_depth - gap - (R + 1) * t) / R;
+    const size = (n, cell) => Math.round((n * (cell + t) - t) * 10) / 10;
+    const pockets = trayPockets(values), focus = document.activeElement?.dataset?.pocket;
+    if (sel && !pockets.some(p => same(p, sel))) sel = null;
+    grid.style.gridTemplateColumns = `repeat(${C}, minmax(0, 1fr))`;
+    grid.style.gridTemplateRows = `repeat(${R}, minmax(0, 1fr))`;
+    grid.style.aspectRatio = Math.min(2.4, Math.max(0.8, values.Inner_width / values.Inner_depth));
+    grid.replaceChildren(...pockets.map(p => {
+      const b = el("button", "tray-cell");
+      const w = size(p[2], cw), d = size(p[3], cd);
+      b.type = "button";
+      b.dataset.pocket = String(p);
+      b.style.gridArea = `${R - p[1] - p[3] + 1} / ${p[0] + 1} / span ${p[3]} / span ${p[2]}`;
+      if (p[2] / C >= 0.19 && p[3] / R >= 0.09) b.textContent = `${Math.round(w)} × ${Math.round(d)}`;
+      b.title = `${w} × ${d} mm`;
+      b.setAttribute("aria-label", `Pocket at column ${p[0] + 1}, row ${R - p[1] - p[3] + 1} from the back, ${w} by ${d} mm`);
+      b.setAttribute("aria-pressed", String(!!sel && same(p, sel)));
+      if (sel && same(p, sel)) b.classList.add("sel");
+      return b;
+    }));
+    if (focus) [...grid.children].find(b => b.dataset.pocket === focus)?.focus({ preventScroll: true });
+    split.disabled = !(sel && sel[2] * sel[3] > 1);
+    clear.disabled = !trayMerges(values).length;
+    hint.textContent = !sel ? "Drag across pockets to join them, or click one and then another. Sizes are in mm."
+      : split.disabled ? "Now click another pocket to join the two." : "Click another pocket to join it, or split this one.";
+  }
+  const pick = p => {
+    if (!sel) sel = p;
+    else if (same(sel, p)) sel = null;
+    else return join(traySpan(sel, p, trayMerges(values)));
+    draw();
+  };
+  const at = e => {
+    const b = grid.getBoundingClientRect(), C = values.Tray_columns, R = values.Tray_rows;
+    const f = (x, n) => Math.min(n - 1, Math.max(0, Math.floor(x * n)));
+    return [f((e.clientX - b.left) / b.width, C), R - 1 - f((e.clientY - b.top) / b.height, R), 1, 1];
+  };
+  const pocketAt = c => trayPockets(values).find(p => trayHits(p, c));
+  const stop = () => { start = span = null; };
+  grid.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    start = pocketAt(at(e));
+    span = start;
+    grid.setPointerCapture(e.pointerId);
+  });
+  grid.addEventListener("pointermove", e => {
+    if (!start) return;
+    span = traySpan(start, at(e), trayMerges(values));
+    const moved = !same(span, start);
+    for (const b of grid.children)
+      b.classList.toggle("pick", moved && trayHits(b.dataset.pocket.split(",").map(Number), span));
+  });
+  grid.addEventListener("pointerup", () => {
+    if (!start) return;
+    const from = start, to = span;
+    stop();
+    if (same(from, to)) pick(from); else join(to);
+  });
+  grid.addEventListener("pointercancel", () => { stop(); draw(); });
+  // Keyboard only: a mouse or touch click has already been handled above.
+  grid.addEventListener("click", e => {
+    if (e.detail === 0 && e.target.dataset.pocket) pick(e.target.dataset.pocket.split(",").map(Number));
+  });
+  split.addEventListener("click", () => commit(trayMerges(values).filter(m => !same(m, sel))));
+  clear.addEventListener("click", () => commit([]));
+  controls.Tray_merges = { row, set: () => { sel = null; draw(); } };
+  row._inputs = [];
+  row._redraw = draw;
+  return row;
+}
+
 function buildForm() {
   for (const p of meta.parameters) params[p.name] = p;
   const placed = new Set(["Preset"]);
   const put = (name, parent) => {
     if (placed.has(name)) return;
     if (name === "Pockets") { parent.append(makePockets()); placed.add(name); return; }
+    if (name === "Tray_merges") { parent.append(makeTrayGrid()); placed.add(name); return; }
     if (name === "Logo") { parent.append(makeLogo()); placed.add(name); return; }
     if (!params[name]) return;
     parent.append(makeControl(params[name]));
@@ -838,6 +990,7 @@ function buildForm() {
     Object.assign(values, { Inner_width: w, Inner_depth: d, Inner_height: h });
     for (const n of ["Inner_width", "Inner_depth", "Inner_height"]) controls[n].set(values[n]);
     sel.value = "";
+    refreshDependencies();
     save();
     scheduleRender(0);
   });
@@ -858,7 +1011,7 @@ function refreshDependencies() {
     c.row.querySelectorAll(".pockets input, .pockets select, .pockets button").forEach(i => {
       if (!on) i.disabled = true;
     });
-    if (on && name === "Pockets") c.row._redraw();
+    if (on && c.row._redraw) c.row._redraw();
   }
   // A More options toggle with nothing relevant behind it is hidden.
   for (const more of document.querySelectorAll(".more")) {
@@ -872,7 +1025,8 @@ function refreshDependencies() {
     const f = SUMMARY[det.dataset.section];
     det.querySelector(".sec-sum").textContent = f ? f(values) : "";
   }
-  $('[data-part="insert"]').hidden = !values.Include_insert;
+  $('[data-part="insert"]').hidden = !INSERT(values);
+  $('[data-part="tray"]').hidden = !TRAY(values);
   $('[data-part="latch"]').hidden = !LATCH(values);
   $('[data-part="text"]').hidden = !INLAY(values);
   $('[data-part="pins"]').hidden = PRESS(values) || !values.Printed_pins;
@@ -892,6 +1046,7 @@ function restore() {
   for (const p of meta.parameters) defaults[p.name] = p.initial;
   defaults.Preset = 0;
   defaults.Pockets = meta.pockets;
+  defaults.Tray_merges = meta.tray_merges;
   defaults.Logo = null;
   values = structuredClone(defaults);
   try {
@@ -902,7 +1057,7 @@ function restore() {
       for (const [k, v] of Object.entries(saved.values)) {
         if (k === "Preset" || !(k in defaults)) continue;
         if (k === "Logo") { if (v && typeof v === "object" && typeof v.id === "string") values.Logo = v; continue; }
-        if (k === "Pockets" ? Array.isArray(v) : typeof v === typeof defaults[k]) values[k] = v;
+        if (Array.isArray(defaults[k]) ? Array.isArray(v) : typeof v === typeof defaults[k]) values[k] = v;
       }
       if (typeof saved.open === "number") viewer.open = saved.open;
     }
@@ -931,6 +1086,7 @@ function payload() {
   for (const p of meta.parameters) v[p.name] = values[p.name];
   v.Preset = 0;
   v.Pockets = values.Pockets;
+  v.Tray_merges = values.Tray_merges;
   const L = values.Logo;
   v.Logo = L ? { id: L.id, threshold: L.threshold, invert: L.invert } : null;
   return { values: v };
@@ -998,6 +1154,7 @@ function showInfo(data) {
   add("Outside", tidy((i.outer || "").replace(" mm body;", " mm;")));
   add("Base", i.base && i.base.replace(/;\s*LID/i, " · lid"));
   add("Hardware", tidy(i.hardware));
+  add("Tray", i.tray);
   if (i.texture) {
     const [kind, rest] = i.texture.split(": ");
     add(kind.charAt(0).toUpperCase() + kind.slice(1), (rest || "").replace("cells;", "cells ·"));

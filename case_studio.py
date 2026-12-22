@@ -45,7 +45,7 @@ CONTROLLED = {"Part", "Open_angle", "Latch_angle", "Logo_file", "Logo_aspect"}
 LOGO_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "CaseStudio", "logos")
 _logo_cache = {}
 _logo_lock = threading.Lock()
-PARTS = ("base", "lid", "latch", "insert", "text", "baseinlay", "pins")
+PARTS = ("base", "lid", "latch", "insert", "tray", "text", "baseinlay", "pins")
 MAX_BODY = 256 * 1024
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -202,7 +202,7 @@ def run_openscad(args, timeout=300):
 # ---------------------------------------------------------------- parameters --
 _meta_lock = threading.Lock()
 _meta = {"mtime": None, "data": None}
-POCKETS_RE = re.compile(r"^Pockets\s*=\s*(\[.*\]);", re.M)
+LISTS_RE = re.compile(r"^(Pockets|Tray_merges)\s*=\s*(\[.*\]);", re.M)
 
 
 def load_meta():
@@ -219,13 +219,15 @@ def load_meta():
         with open(out, encoding="utf-8") as fh:
             exported = json.load(fh)
     with open(SCAD, encoding="utf-8") as fh:
-        m = POCKETS_RE.search(fh.read())
+        lists = {k: json.loads(v) for k, v in LISTS_RE.findall(fh.read())}
     data = {
         "title": exported.get("title", "hinged_case"),
-        "parameters": [p for p in exported["parameters"] if p["name"] not in CONTROLLED],
-        # The Customizer cannot describe a list of mixed text and numbers, so the
-        # pocket list is read from the file directly.
-        "pockets": json.loads(m.group(1)) if m else [],
+        "parameters": [p for p in exported["parameters"]
+                       if p["name"] not in CONTROLLED and p["name"] not in lists],
+        # The Customizer cannot describe a list of lists, so these two are read
+        # from the file directly.
+        "pockets": lists.get("Pockets", []),
+        "tray_merges": lists.get("Tray_merges", []),
         "openscad": VERSION,
     }
     with _meta_lock:
@@ -250,6 +252,18 @@ def fmt_pockets(rows):
             raise BadRequest("Each pocket is [shape, x, y, width, depth, cut_depth, corner_r]")
         out.append('["%s", %s]' % (row[0], ", ".join(fmt_num(v) for v in row[1:])))
     return "[" + ", ".join(out) + "]"
+
+
+def fmt_merges(rows):
+    """Joined tray cells: [column, row, columns wide, rows deep], whole numbers."""
+    if not isinstance(rows, list) or len(rows) > 100:
+        raise BadRequest("Tray_merges must be a list")
+    for row in rows:
+        if not (isinstance(row, list) and len(row) == 4 and all(type(v) is int for v in row)
+                and 0 <= row[0] < 100 and 0 <= row[1] < 100
+                and 1 <= row[2] <= 100 and 1 <= row[3] <= 100):
+            raise BadRequest("Each joined pocket is [column, row, columns wide, rows deep]")
+    return json.dumps(rows)
 
 
 def fmt_text(name, v):
@@ -327,6 +341,9 @@ def checked_values(values, meta):
     for name, v in values.items():
         if name == "Pockets":
             out.append((name, fmt_pockets(v)))
+            continue
+        if name == "Tray_merges":
+            out.append((name, fmt_merges(v)))
             continue
         if name == "Logo":
             if v:
@@ -426,8 +443,12 @@ def latch_count(info):
     return int(info.get("latches") or 0)
 
 
+def wants_tray(pairs):
+    return dict(pairs).get("Include_tray") == "true"
+
+
 def wants_insert(pairs):
-    return dict(pairs).get("Include_insert") == "true"
+    return dict(pairs).get("Include_insert") == "true" and not wants_tray(pairs)
 
 
 def wants_latch(pairs):
@@ -458,6 +479,7 @@ def wants_pins(pairs):
 def parts_for(pairs):
     return [p for p in PARTS
             if (p != "insert" or wants_insert(pairs)) and (p != "latch" or wants_latch(pairs))
+            and (p != "tray" or wants_tray(pairs))
             and (p != "text" or wants_text(pairs))
             and (p != "baseinlay" or wants_base_inlay(pairs))
             and (p != "pins" or wants_pins(pairs))]
@@ -504,7 +526,7 @@ def baked_scad(pairs, note):
 
 
 def render_export(pairs, part):
-    if part in ("base", "lid", "latch", "insert", "text", "baseinlay", "pins", "plate"):
+    if part in PARTS + ("plate",):
         meshes, info, _ = render_parts(pairs, {part: ["-D", 'Part="%s"' % part]})
         if not meshes[part]:
             raise RenderError("OpenSCAD produced no %s for these settings." % part)
@@ -518,7 +540,7 @@ def render_export(pairs, part):
     tag = size_tag(info)
     n_latch = latch_count(info)
     orient = {"base": "upright", "lid": "upside down, top on the bed",
-              "latch": "on its side", "insert": "upright",
+              "latch": "on its side", "insert": "upright", "tray": "upright",
               "text": "upside down, lined up with lid.stl (lettering and logo inlays)",
               "baseinlay": "upright, lined up with base.stl (side lettering)",
               "pins": "lying on their flat, no supports (every pin needed, print once)"}

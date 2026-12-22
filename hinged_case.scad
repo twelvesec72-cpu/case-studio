@@ -8,6 +8,7 @@
 //   lid    - upside down (top on the bed)
 //   latch  - on its side
 //   insert - upright
+//   tray   - upright
 //
 // Hardware per hinge or latch: one M3 socket head cap screw (length set
 // below) and one M3 hex nut. The head sits in a counterbore at one end and the
@@ -95,7 +96,7 @@ Divider_height = 0; // [0:0.5:200]
 Include_insert = false;
 // 0 = as tall as the lid lip allows
 Insert_height = 0; // [0:0.5:200]
-// Clearance to the base wall on each side
+// Gap to the base wall on each side. Raise it if the part is tight.
 Insert_clearance = 0.4; // [0.2:0.05:1]
 // Two finger notches at the ends so the insert can be lifted out
 Insert_finger_notches = true;
@@ -103,6 +104,21 @@ Insert_finger_notches = true;
 //          ["circle", x, y, diameter, 0, cut_depth, 0]
 // x, y measured from the centre of the case. Edit as text.
 Pockets = [["rect", -25, 0, 50, 50, 15, 3], ["circle", 32, 0, 30, 0, 10, 0]];
+
+/* [Tray] */
+// One lift-out tray that fills the base, with thin divider walls. It takes the place of the built-in dividers and the insert.
+Include_tray = false;
+// Pockets across the width, before any are joined
+Tray_columns = 4; // [1:1:10]
+// Pockets across the depth, before any are joined
+Tray_rows = 3; // [1:1:10]
+// Joined pockets: [column, row, columns wide, rows deep]. Counted from 0 at
+// the front left. Anything past the edge of the grid is trimmed. Edit as text.
+Tray_merges = [[0, 0, 1, 3]];
+// Thickness of the tray's walls
+Tray_wall = 1.2; // [0.8:0.1:3]
+// Thickness of the tray's floor
+Tray_floor = 1; // [0.6:0.2:3]
 
 /* [Texture] */
 // Surface pattern on the outside of the case
@@ -185,7 +201,7 @@ Joint_gap = 0.4; // [0.2:0.05:1]
 Swing_gap = 0.5; // [0.3:0.05:1.2]
 
 /* [Output] */
-Part = "assembly"; // [assembly, base, lid, latch, insert, text, baseinlay, pins, plate, none]
+Part = "assembly"; // [assembly, base, lid, latch, insert, tray, text, baseinlay, pins, plate, none]
 // Lid angle in the assembly preview only
 Open_angle = 0; // [0:1:180]
 // Latch angle in the assembly preview only
@@ -196,7 +212,7 @@ Resolution = 48; // [24:8:128]
 $fn = Resolution;
 eps = 0.01;
 // With Part = assembly, draw only one component in its assembled position
-// (all, base, lid, latch or insert). Used by case_studio.html.
+// (all, base, lid, latch, insert or tray). Used by case_studio.html.
 Show = "all";
 
 PRESETS = [[0, 0, 0], [80, 55, 40], [120, 80, 50], [170, 110, 60], [220, 160, 80]];
@@ -256,6 +272,20 @@ nl = press || !Include_latch ? 0 : Latch_count > 0 ? Latch_count : (Wo >= 170 ? 
 latch_x = nl == 0 ? [] : nl == 1 ? [0] : [-Wo / 4, Wo / 4];
 
 lip_room = Hb - Floor_thickness - Lip_height - 0.5;  // tallest thing under the lip
+
+// Lift-out tray: a grid of equal cells, some joined into bigger pockets.
+use_insert = Include_insert && !Include_tray;
+use_dividers = Dividers_x + Dividers_y > 0 && !Include_tray;
+tray_w = Wi - 2 * Insert_clearance;
+tray_d = Di - 2 * Insert_clearance;
+cell_w = (tray_w - (Tray_columns + 1) * Tray_wall) / Tray_columns;
+cell_d = (tray_d - (Tray_rows + 1) * Tray_wall) / Tray_rows;
+tray_joined = [for (m = Tray_merges) if (m[0] < Tray_columns && m[1] < Tray_rows)
+    [m[0], m[1], min(m[2], Tray_columns - m[0]), min(m[3], Tray_rows - m[1])]];
+function in_joined(c, r) = len([for (m = tray_joined)
+    if (c >= m[0] && c < m[0] + m[2] && r >= m[1] && r < m[1] + m[3]) 1]) > 0;
+tray_pockets = concat(tray_joined, [for (c = [0 : Tray_columns - 1], r = [0 : Tray_rows - 1])
+    if (!in_joined(c, r)) [c, r, 1, 1]]);
 
 // Press-fit snap: a 45 deg bead round the outside of the lid's lip, and a
 // matching V groove in the base's inner wall at the same height when shut.
@@ -566,6 +596,11 @@ assert(nh == 0 || Hb >= web + 1,
 assert(nl == 0 || z_bar >= webp + 1,
     str("Base is only ", Hb, " mm tall; the latch needs ", ceil((Latch_drop + webp + 1) * 10) / 10,
         ". Raise Inner_height, or lower Lid_height or Latch_drop."));
+assert(!Include_tray || min(cell_w, cell_d) >= 5,
+    str("Tray pockets would be only ", floor(max(0, min(cell_w, cell_d)) * 10) / 10,
+        " mm across. Use fewer ", cell_w < cell_d ? "columns." : "rows."));
+assert(!Include_tray || lip_room >= Tray_floor + 3,
+    "The base is too shallow for a tray. Raise Inner_height or lower Lid_height.");
 assert(nh == 0 || Lid_height >= web + Edge_chamfer + 0.5,
     str("Lid_height must be at least ", ceil((web + Edge_chamfer + 0.5) * 10) / 10, " for the hinge."));
 assert(Lid_height - Lid_top_thickness >= Rim_gap + Lip_thickness + 1,
@@ -613,6 +648,9 @@ echo(str("INNER  ", Wi, " x ", Di, " x ", Hi, " mm (lip takes ", Lip_height,
          " mm round the rim)"));
 echo(str("BASE   ", Hb, " mm tall; LID ", Lid_height, " mm"));
 echo(str("LATCHES  ", nl));
+if (Include_tray)
+    echo(str("TRAY  ", len(tray_pockets), len(tray_pockets) == 1 ? " pocket, " : " pockets, ",
+             round((lip_room - Tray_floor) * 10) / 10, " mm deep"));
 if (pins)
     echo(str("HARDWARE  none (", nh + nl, " printed pin", nh + nl > 1 ? "s)" : ")"));
 else if (nh + nl > 0)
@@ -1073,7 +1111,7 @@ module base() {
             pattern_walls(pan_right_base, pan_left_base, pan_front_base, pan_back_base);
         if (text_side) side_text_cut();
     }
-    if (Dividers_x + Dividers_y > 0) dividers();
+    if (use_dividers) dividers();
 }
 
 // ------------------------------------------------------------------- text ---
@@ -1303,6 +1341,31 @@ module insert() {
     }
 }
 
+// ------------------------------------------------------------------- tray ---
+// Rounded pocket corners make the thin walls stiffer. Where the case's own
+// corners are rounder than that, clipping to the tray's inner outline keeps a
+// full wall there. Cut from one block: stacking walls on a floor with the same
+// outline left near-duplicate vertices along the seam.
+tray_fillet = 1;
+module tray_pockets_2d() for (p = tray_pockets) {
+    w = p[2] * (cell_w + Tray_wall) - Tray_wall;
+    d = p[3] * (cell_d + Tray_wall) - Tray_wall;
+    translate([-tray_w / 2 + Tray_wall + p[0] * (cell_w + Tray_wall) + w / 2,
+               -tray_d / 2 + Tray_wall + p[1] * (cell_d + Tray_wall) + d / 2]) rrect(w, d, tray_fillet);
+}
+module tray() {
+    inset = Wall + Insert_clearance;
+    difference() {
+        slab(Floor_thickness, lip_room, inset);
+        translate([0, 0, Floor_thickness + Tray_floor]) linear_extrude(lip_room)
+            if (R - inset - Tray_wall > tray_fillet + 0.01) intersection() {
+                outline(inset + Tray_wall);
+                tray_pockets_2d();
+            }
+            else tray_pockets_2d();
+    }
+}
+
 // ---------------------------------------------------------------- outputs ---
 module about_hinge(a) translate([0, yh, Hb]) rotate([-a, 0, 0]) translate([0, -yh, -Hb]) children();
 module about_latch(a) translate([0, yl, Hb]) rotate([-a, 0, 0]) translate([0, -yl, -Hb]) children();
@@ -1310,7 +1373,8 @@ module about_latch(a) translate([0, yl, Hb]) rotate([-a, 0, 0]) translate([0, -y
 module assembly() {
     if (Show == "all" || Show == "base") color("#3b3f44") base();
     if (side_inlay && (Show == "all" || Show == "baseinlay")) color("#ece6d6") base_inlay_part();
-    if (Include_insert && (Show == "all" || Show == "insert")) color("#d08a3c") insert();
+    if (use_insert && (Show == "all" || Show == "insert")) color("#d08a3c") insert();
+    if (Include_tray && (Show == "all" || Show == "tray")) color("#d08a3c") tray();
     if (pins && (Show == "all" || Show == "pins"))
         for (x = hinge_x) color("#b5502f") placed_pin(x, Gh, yh);
     about_hinge(Open_angle) {
@@ -1332,12 +1396,14 @@ module print_latch() translate([0, 0, kl / 2 - ball_short(min(r_body, r_hook))])
 // Same transform as print_lid, so the two files line up when loaded together.
 module print_text() translate([0, 0, Ht]) rotate([180, 0, 0]) inlay_part();
 module print_insert() translate([0, 0, -Floor_thickness]) insert();
+module print_tray() translate([0, 0, -Floor_thickness]) tray();
 
 if (Part == "assembly") assembly();
 else if (Part == "base") print_base();
 else if (Part == "lid") print_lid();
 else if (Part == "latch") { if (nl > 0) print_latch(); }
 else if (Part == "insert") print_insert();
+else if (Part == "tray") { if (Include_tray) print_tray(); }
 else if (Part == "text") { if (any_inlay) print_text(); }
 else if (Part == "pins") { if (pins) print_pins(); }
 else if (Part == "baseinlay") { if (side_inlay) base_inlay_part(); }
@@ -1345,6 +1411,7 @@ else if (Part == "plate") {
     print_base();
     translate([Wo + 15, 0, 0]) print_lid();
     for (i = [0 : 1 : nl - 1]) translate([-Wo / 2 - 20 - i * 25, 0, 0]) print_latch();
-    if (Include_insert) translate([2 * (Wo + 15), 0, 0]) print_insert();
+    if (use_insert) translate([2 * (Wo + 15), 0, 0]) print_insert();
+    if (Include_tray) translate([2 * (Wo + 15), 0, 0]) print_tray();
     if (pins) translate([-Wo / 2, Do / 2 + 25, 0]) print_pins();
 }

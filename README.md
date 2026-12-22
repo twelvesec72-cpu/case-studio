@@ -36,6 +36,12 @@ own items.
 
 ![An open case with a pocket insert](docs/inside.png)
 
+Or turn on the **lift-out divider tray**: one thin-walled tray that drops in and
+lifts out. Pick the columns and rows, then drag across pockets to join them into
+bigger ones.
+
+![A lift-out tray with joined pockets](docs/tray.png)
+
 ### Text and logos
 
 Put text on the lid or a side, and an SVG, PNG or JPG logo on the lid. Each can be
@@ -98,6 +104,7 @@ with the hardware list, and your design as an OpenSCAD file you can reopen.
 | Part | Tips |
 | --- | --- |
 | Base, lid, latch | No supports. The lid prints top-down. |
+| Tray | No supports. If it is tight in the base, raise **Gap to the base wall**. |
 | Pins | They lie on a flat side. Use 100% infill, and a brim if they lift. PETG should outlast PLA. |
 | Inlays | Load the inlay together with its lid or base as one object, and give it its own filament. |
 | Tread plate | The lid top may come out a little rough. Turn off **Pattern on lid top** if so. |
