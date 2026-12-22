@@ -1,7 +1,7 @@
 <h1 align="center">Case Studio</h1>
 
 <p align="center">
-  <b>Design a storage case around your stuff, see it in 3D, and print it.</b><br>
+  <b>Design storage cases and stackable bins, see them in 3D, and print them.</b><br>
   Runs on your own PC. No account, no cloud, no CAD skills.
 </p>
 
@@ -11,6 +11,7 @@
 | --- | --- |
 | **39 ready-made pockets** | Batteries, memory cards and handheld games |
 | **One-click fit** | Sizes the whole case around what you put in it |
+| **Stackable bins** | Five vintage shop styles, any mix of sizes, on a bench or a wall |
 | **3 ways to close** | Hinge and latch, hinge only, or press-fit |
 | **12 textures** | Honeycomb to tire tracks, in any size |
 | **Text and logos** | Raised, engraved or two-colour |
@@ -82,6 +83,39 @@ Put text on the lid or a side, and an SVG, PNG or JPG logo on the lid. An inlay 
 separate part for printing in a second colour. Both can be rotated, and shrink to fit if
 they are too big.
 
+## Stackable bins
+
+![Five bin styles: Service station, Riveted plate, Hot rod on Stamped steel, and Fuel can](docs/bins.jpg)
+
+The **Bins** tab makes open-front or closed bins with an old auto-shop look: **Stamped
+steel**, **Riveted plate**, **Fuel can**, **Hot rod** and **Service station**, or plain with
+any of the textures above.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/bins-stack.jpg" alt="Three layers of bins in different widths, stacked"></td>
+<td width="50%"><img src="docs/bins-wall.jpg" alt="Bins hanging on a printed French cleat strip, one of them being lifted off"></td>
+</tr>
+<tr>
+<td><b>Any size stacks on any other.</b> Every bin covers whole 40 mm squares, so the lugs always line up. Narrow on wide, or wide across several.</td>
+<td><b>Or hang them up.</b> A printed French cleat strip hides inside the back, so bins sit flat on the wall. Or use recessed screw holes.</td>
+</tr>
+</table>
+
+![Six nameplate designs: Data plate, Badge, Double line, Stripes, Rivets and Plain](docs/bins-plates.jpg)
+
+**Nameplates** slide in and click, or are built into the front. Type `Washers, Nuts, Bolts`
+to get a plate for each.
+
+![A bin with a scoop front beside one with a ribbed TPU mat](docs/bins-inside.jpg)
+
+**Inside**, choose a scoop front that lets small parts slide out, or a soft TPU mat. TPU feet
+push into the bottom of either.
+
+> **The bins are new and have not been test-printed.** Download **Fit test** first: a small
+> bin, a nameplate and feet, plus a piece of wall strip if you chose the cleat. Print the bin
+> twice and stack them, then adjust the gaps under **Fit** if needed.
+
 ## A few parts, no supports
 
 <table>
@@ -95,13 +129,15 @@ they are too big.
 
 ![Case Studio with the item list on the left and the 3D case on the right](docs/app.png)
 
+![The Bins tab with the styles on the left and stacked bins on the right](docs/app-bins.png)
+
 Change a setting and the 3D view follows, usually in under a second. Then download one
 part, or everything as a zip.
 
 It is one small program, written in Rust. It needs no installer, browser, OpenSCAD,
 Python or internet connection.
 
-<sub>The pictures of cases are 3D renders of the app's own models. The batteries, cards and
+<sub>The pictures of cases and bins are 3D renders of the app's own models. The batteries, cards and
 games in them are stand-ins.</sub>
 
 ## Get started
@@ -121,7 +157,7 @@ It needs 64-bit Windows 10 or 11. Your settings are kept in
 
 Open `hinged_case.scad` in an
 [OpenSCAD development snapshot](https://openscad.org/downloads.html#snapshots) and use the
-Customizer. It makes the same parts, except that the ready-made items, **Fit case to items**
+Customizer. It makes the same cases, except that the ready-made items, **Fit case to items**
 and picture tracing are only in the app.
 
 ### Build it yourself
@@ -139,8 +175,8 @@ This makes `target\release\CaseStudio.exe`.
 
 ## Printing
 
-**All parts (.zip)** holds every STL, already turned the right way up, a README
-with the hardware list, and your design as an OpenSCAD file you can reopen.
+**All parts (.zip)** holds every STL, already turned the right way up, and a README.
+For a case it also has the hardware list and your design as an OpenSCAD file you can reopen.
 
 | Part | Tips |
 | --- | --- |
@@ -148,6 +184,9 @@ with the hardware list, and your design as an OpenSCAD file you can reopen.
 | Tray | No supports. If it is tight in the base, raise **Gap to the base wall**. |
 | Pins | They lie on a flat side. Use 100% infill, and a brim if they lift. PETG should outlast PLA. |
 | Inlays | Load the inlay together with its lid or base as one object, and give it its own filament. |
+| Bins | No supports. Print the nameplates face up. |
+| Mat and feet | Flexible filament (TPU). |
+| Wall strip | On its back. Fix it with countersunk screws into studs or wall anchors. |
 | Tread plate | The lid top may come out a little rough. Turn off **Pattern on lid top** if so. |
 
 > **Print one pin first.** The latch and printed pins have been test-printed on a small
@@ -162,11 +201,12 @@ with the hardware list, and your design as an OpenSCAD file you can reopen.
 | --- | --- |
 | `app/` | The app: geometry, item layout, window and 3D view, in Rust. |
 | `app/tests/` | Checks, including every part against OpenSCAD's version of it. |
-| `hinged_case.scad` | The original model. The app reads its settings and starting values from here. |
+| `app/src/bin*.rs` | The bins, which are only in the app. |
+| `hinged_case.scad` | The original case model. The app reads its settings and starting values from here. |
 | `case_studio.py`, `case_studio.html`, `logo_tools.py` | Version 1, which ran OpenSCAD behind a web page. The checks still use it. |
 
 Solid geometry is done by [Manifold](https://github.com/elalish/manifold), the same library
-OpenSCAD uses. The model exists twice, in `hinged_case.scad` and in `app/src/model.rs`, so
+OpenSCAD uses. The case model exists twice, in `hinged_case.scad` and in `app/src/model.rs`, so
 change both, then run the checks from `app/`:
 
 ```

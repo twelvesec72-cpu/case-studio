@@ -396,6 +396,15 @@ fn picture() {
     h.run_steps(10);
     no_error(&h);
     shot(&mut h, "readme");
+    click(&mut h, Role::Tab, "Bins");
+    let b = &mut h.state_mut().bins;
+    (b.b.wide, b.b.names, b.stacked) = (3.0, "Lug Nuts".into(), true);
+    settle(&mut h);
+    section(&mut h, "Style");
+    h.state_mut().bins.viewer.fit();
+    h.hover_at(pos2(1200.0, 700.0));
+    h.run_steps(10);
+    shot(&mut h, "readme-bins");
 }
 /// Pictures of the nameplate designs and the scoop.
 #[test]
