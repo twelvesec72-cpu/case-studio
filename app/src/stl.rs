@@ -21,8 +21,12 @@ impl Tris {
         if l > 0.0 { n.map(|x| (x / l) as f32) } else { [0.0; 3] }
     }
     pub fn stl(&self) -> Vec<u8> {
+        self.stl_from("Case Studio")
+    }
+    /// The file, naming the program that made it.
+    pub fn stl_from(&self, program: &str) -> Vec<u8> {
         let mut out = vec![0u8; 80];
-        out[..11].copy_from_slice(b"Case Studio");
+        out[..program.len()].copy_from_slice(program.as_bytes());
         out.extend((self.0.len() as u32).to_le_bytes());
         for t in &self.0 {
             for v in std::iter::once(&Self::normal(t)).chain(t) {

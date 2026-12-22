@@ -71,13 +71,20 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
 
+/// Something to draw: corners with face normals, the box round them, a colour.
+/// `name` matters only for the parts of a case, which move with its lid.
+pub struct Shown<'a> { pub name: &'static str, pub data: &'a [[f32; 6]], pub min: V, pub max: V, pub colour: V }
+
 struct Target { size: [u32; 2], colour: wgpu::TextureView, depth: wgpu::TextureView, shown: wgpu::TextureView, id: egui::TextureId }
 struct Gpu {
     rs: RenderState,
     solid: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
     uniforms: wgpu::Buffer,
     group: wgpu::BindGroup,
+    /// How many things the uniforms have room for.
+    room: usize,
     target: Option<Target>,
     parts: Vec<(wgpu::Buffer, u32)>,
     grid: Option<(wgpu::Buffer, u32, u32)>,
@@ -92,12 +99,7 @@ impl Gpu {
             ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: None },
             count: None,
         }] });
-        let uniforms = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: SLOT * 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let group = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &layout, entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &uniforms, offset: 0, size: std::num::NonZeroU64::new(192) }),
-        }] });
+        let (uniforms, group) = Self::blocks(d, &layout, 16);
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
         let make = |v: &str, f: &str, stride, attrs: &[wgpu::VertexAttribute], topology, blend| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None,
@@ -116,7 +118,21 @@ impl Gpu {
         let solid = make("solid_v", "solid_f", 24, &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3], wgpu::PrimitiveTopology::TriangleList, None);
         let line = make("line_v", "line_f", 12, &wgpu::vertex_attr_array![0 => Float32x3], wgpu::PrimitiveTopology::LineList,
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING));
-        Gpu { rs, solid, line, uniforms, group, target: None, parts: Vec::new(), grid: None }
+        Gpu { rs, solid, line, layout, uniforms, group, room: 16, target: None, parts: Vec::new(), grid: None }
+    }
+    fn blocks(d: &wgpu::Device, layout: &wgpu::BindGroupLayout, n: usize) -> (wgpu::Buffer, wgpu::BindGroup) {
+        let uniforms = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: SLOT * n as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let group = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &uniforms, offset: 0, size: std::num::NonZeroU64::new(192) }),
+        }] });
+        (uniforms, group)
+    }
+    fn make_room(&mut self, n: usize) {
+        if n <= self.room { return; }
+        self.room = n.next_power_of_two();
+        (self.uniforms, self.group) = Self::blocks(&self.rs.device, &self.layout, self.room);
     }
     fn vertices(&self, bytes: &[u8]) -> wgpu::Buffer {
         self.rs.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage: wgpu::BufferUsages::VERTEX })
@@ -143,7 +159,7 @@ impl Gpu {
 pub struct Viewer {
     gpu: Option<Gpu>,
     /// Each part with its box, in the order it was uploaded.
-    parts: Vec<(&'static str, V, V)>,
+    parts: Vec<(&'static str, V, V, V)>,
     axes: [[f32; 2]; 2],
     pub theta: f32,
     pub phi: f32,
@@ -174,19 +190,29 @@ impl Viewer {
 
     pub fn show(&mut self, p: &Preview) {
         self.axes = [p.hinge, p.latch];
-        self.parts = p.meshes.iter().map(|m: &Mesh| (m.part, m.min, m.max)).collect();
+        let all: Vec<Shown> = p.meshes.iter().map(|m: &Mesh| Shown { name: m.part, data: &m.data, min: m.min, max: m.max, colour: colour(m.part) }).collect();
+        self.set(&all);
+    }
+    /// Draws these from now on.
+    pub fn set(&mut self, all: &[Shown]) {
+        self.parts = all.iter().map(|m| (m.name, m.min, m.max, m.colour)).collect();
         self.drawn = None;
         let mut b = NOTHING;
-        for (_, lo, hi) in &self.parts { grow(&mut b, *lo); grow(&mut b, *hi); }
+        for (_, lo, hi, _) in &self.parts { grow(&mut b, *lo); grow(&mut b, *hi); }
         if self.parts.is_empty() { return; }
         if let Some(g) = &mut self.gpu {
-            g.parts = p.meshes.iter().map(|m| (g.vertices(bytemuck::cast_slice(&m.data)), m.data.len() as u32)).collect();
+            g.make_room(all.len() + 2);
+            g.parts = all.iter().map(|m| (g.vertices(bytemuck::cast_slice(m.data)), m.data.len() as u32)).collect();
             let (lines, minor) = grid(&b);
             g.grid = Some((g.vertices(bytemuck::cast_slice(&lines)), minor, lines.len() as u32));
         }
         // Refit after a big change in size, but leave the camera alone for small ones.
         let ratio = diagonal(&b) / self.fitted.max(0.001);
         if !(0.77..=1.3).contains(&ratio) { self.fit(); }
+    }
+    /// Changes one thing's colour.
+    pub fn paint(&mut self, i: usize, colour: V) {
+        if let Some(p) = self.parts.get_mut(i).filter(|p| p.3 != colour) { p.3 = colour; self.drawn = None; }
     }
     fn pose(&self, part: &str) -> Mat {
         let on_lid = matches!(part, "lid" | "text" | "latchpins");
@@ -198,7 +224,7 @@ impl Viewer {
     /// Puts everything in view, the lid where it is now.
     pub fn fit(&mut self) {
         let (mut b, mut still) = (NOTHING, NOTHING);
-        for (part, lo, hi) in &self.parts {
+        for (part, lo, hi, _) in &self.parts {
             let m = self.pose(part);
             for c in 0..8 {
                 let p = [0, 1, 2].map(|k| if c >> k & 1 == 1 { hi[k] } else { lo[k] });
@@ -262,7 +288,7 @@ impl Viewer {
         put(0, &IDENT, [0., 0., 0., 0.055]);
         put(1, &IDENT, [0., 0., 0., 0.11]);
         for (i, (part, m)) in self.parts.iter().zip(&poses).enumerate() {
-            let c = colour(part.0);
+            let c = part.3;
             put(i + 2, m, [c[0], c[1], c[2], 1.0]);
         }
         g.rs.queue.write_buffer(&g.uniforms, 0, &block);

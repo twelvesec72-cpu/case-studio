@@ -1,4 +1,5 @@
 //! The window: options on the left, the case on the right.
+use crate::grid::Board;
 use crate::items::{self, Item, Layout, GROUPS};
 use crate::look::{self, *};
 use crate::params::{self, Kind, Pocket};
@@ -7,7 +8,7 @@ use crate::tray::{self, Square};
 use crate::viewer::Viewer;
 use crate::worker::{Done, Job, Worker};
 use crate::model::Info;
-use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, CornerRadius, Layout as Flow, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, Role};
+use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout as Flow, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, Role};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -572,20 +573,8 @@ impl App {
         let edge = |ui: &mut Ui, t: &str| { let (r, _) = ui.allocate_exact_size(vec2(w, 14.0), Sense::hover()); centred(ui, r.center(), t, 11.0, MUTED); };
         edge(ui, "Back");
         let (rect, r) = ui.allocate_exact_size(vec2(w, h), Sense::click_and_drag());
-        const G: f32 = 3.0;
-        let inner = rect.shrink(G);
-        let step = vec2((inner.width() + G) / nc as f32, (inner.height() + G) / nr as f32);
-        let square = |q: Square| Rect::from_min_size(inner.min + vec2(q.0 as f32 * step.x, (nr - 1 - q.1) as f32 * step.y), step - vec2(G, G));
-        // The square under a point; none close to its edges when `inset` is set,
-        // so that a drag only takes the squares it really crosses.
-        let at = |x: egui::Pos2, inset: f32| -> Option<Square> {
-            let f = |v: f32, n: i64| {
-                let i = ((v * n as f32).floor() as i64).clamp(0, n - 1);
-                let off = v * n as f32 - i as f32;
-                (inset == 0.0 || (inset..=1.0 - inset).contains(&off)).then_some(i)
-            };
-            Some((f((x.x - rect.left()) / rect.width(), nc)?, nr - 1 - f((x.y - rect.top()) / rect.height(), nr)?))
-        };
+        let board = Board { rect, cols: nc, rows: nr };
+        let (square, at) = (|q: Square| board.square(q), |x: egui::Pos2, inset: f32| board.at(x, inset));
         let (press, held, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.interact_pos()));
         let mut result: Option<(Vec<tray::Shape>, Option<Square>)> = None;
         let mut clicked = None;
@@ -635,18 +624,9 @@ impl App {
         let crossed = |k: &tray::Shape| self.tray_path.iter().any(|q| k.contains(q));
         let dragging = all.iter().filter(|k| crossed(k)).count() > 1;
         for k in &all {
-            let has = |c: i64, r: i64| k.contains(&(c, r));
             let on = self.tray_sel.is_some_and(|s| k.contains(&s)) || (dragging && crossed(k));
             let fill = if on { ACCENT } else if hot.is_some_and(|h| k.contains(&h)) { TRAY_HOT } else { TRAY_CELL };
-            for &(c, y) in k {
-                let b = square((c, y));
-                let (e, w, n, s) = (has(c + 1, y), has(c - 1, y), has(c, y + 1), has(c, y - 1));
-                let round = |x: bool| if x { 0 } else { 4 };
-                pt.rect_filled(b, CornerRadius { nw: round(n || w), ne: round(n || e), se: round(s || e), sw: round(s || w) }, fill);
-                if e { pt.rect_filled(Rect::from_min_max(b.right_top(), b.right_bottom() + vec2(G, 0.0)), 0.0, fill); }
-                if n { pt.rect_filled(Rect::from_min_max(b.left_top() - vec2(0.0, G), b.right_top()), 0.0, fill); }
-                if e && n && has(c + 1, y + 1) { pt.rect_filled(Rect::from_min_size(b.right_top() - vec2(0.0, G), vec2(G, G)), 0.0, fill); }
-            }
+            board.paint(pt, k, fill);
             let (w, d) = span(k);
             if w * d == k.len() as i64 {
                 let b = k.iter().map(|q| square(*q)).reduce(|a, b| a.union(b)).unwrap();

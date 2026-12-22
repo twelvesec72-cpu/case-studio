@@ -1,5 +1,6 @@
 pub mod app;
 pub mod export;
+pub mod grid;
 pub mod items;
 pub mod logo;
 pub mod look;
