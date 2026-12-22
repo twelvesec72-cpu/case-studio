@@ -17,6 +17,10 @@ The base, lid and latch are laid out so they print without supports. Hold them
 together with M3 screws and nuts, or turn on **Printed pins** for snap-in pins cut
 to the right length, with a hex head that sits in the nut pocket.
 
+The latch snaps onto a solid bar that is printed as part of the base, so pulling on
+the lid can't swing it open. If you want a firmer click, raise **Latch snap** and
+reprint just the latch. With a latch, the base needs to be at least 21 mm tall.
+
 ![Printed hinge pins seated in their pockets](docs/pins.png)
 
 ### Press-fit
@@ -98,9 +102,9 @@ with the hardware list, and your design as an OpenSCAD file you can reopen.
 | Inlays | Load the inlay together with its lid or base as one object, and give it its own filament. |
 | Tread plate | The lid top may come out a little rough. Turn off **Pattern on lid top** if so. |
 
-> **Print one pin first.** Fits are checked in the 3D model, but the pins and the
-> newer textures have not been test-printed yet. If a pin is tight or loose, change
-> **Pin looseness**.
+> **Print one pin first.** The latch and printed pins have been test-printed on a small
+> box, but printers and filaments vary. If a pin is tight or loose, change
+> **Pin looseness**. Not every texture has been test-printed.
 
 ## How it works
 

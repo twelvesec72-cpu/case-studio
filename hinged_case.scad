@@ -67,15 +67,17 @@ Printed_pins = false;
 Pin_clearance = 0.3; // [0.1:0.05:0.6]
 
 /* [Latch] */
-// Off = no latch, keeper or prongs; the hinged lid then rests shut on its lip
+// Off = no latch, bar or prongs; the hinged lid then rests shut on its lip
 Include_latch = true;
 // 0 = automatic: two on cases 170 mm or wider outside, one otherwise
 Latch_count = 0; // [0:Auto, 1:One, 2:Two]
 Latch_screw_length = 25; // [16, 20, 25, 30]
-// How far below the parting line the keeper sits (sets the latch length)
-Latch_drop = 9; // [7:0.5:25]
-// Interference that clamps the lid shut. 0 = no clamp, just a catch.
-Latch_preload = 0.2; // [0:0.05:0.6]
+// How far below the lid line the bar sits (sets the latch length)
+Latch_drop = 10; // [9.5:0.5:25]
+// How hard the shut latch pulls the lid down. 0 = no pull, just a catch.
+Latch_preload = 0.3; // [0:0.05:0.6]
+// How far each jaw overlaps the bar as it snaps on. Raise it for a firmer click.
+Latch_snap = 0.2; // [0.1:0.05:0.4]
 // Rounds off the latch: its outline corners and the edges of its faces. 0 = sharp.
 Latch_rounding = 1; // [0:0.1:1.2]
 
@@ -225,17 +227,24 @@ k_prong = 6;
 kl = Gl - 2 * k_prong - 2 * Joint_gap;  // latch knuckle width
 
 y_front = -Do / 2;
-keeper_d = 1.5;                          // keeper stands this far off the wall
-keeper_h = 3.5;
-arm_gap = 0.4;
 arm_t = 2.5;
-hook_h = 3;
 tab_h = 5;
 tab_flare = 2;
-ya_in = y_front - keeper_d - arm_gap;   // latch arm inner face
-ya_out = ya_in - arm_t;
-z_keeper = Hb - Latch_drop;              // keeper underside = catch face
-z_latch_bot = z_keeper - hook_h - tab_h;
+arm_in = yl - kr + arm_t;                // latch arm inner face
+
+// The latch snaps onto a solid bar that is part of the base. The bar sits
+// straight below the pivot, so pulling on the lid pulls along the latch and
+// cannot swing it open; only spreading the jaw past the bar can.
+z_bar = Hb - Latch_drop;
+bar_r = 2.2;
+bar_flat = 1.9;                          // underside is flat here, to bridge
+prong_r = 3.5;                           // bar end supports
+webp = prong_r * sqrt(2) + kr + Swing_gap;
+jaw_in = bar_r + 0.1;
+jaw_t = 1.5;
+jaw_out = jaw_in + jaw_t;
+z_ring = z_bar + Latch_preload;          // jaw centre before it is pulled down
+z_latch_bot = z_ring - jaw_out - tab_h;
 
 flat_back = Wo - 2 * R;
 press = Lid_style == "press-fit";
@@ -281,7 +290,7 @@ inlay = text_top && Text_style == "inlay";   // lid-top lettering inlay
 side_flat = Text_face == "left end" || Text_face == "right end" ? Do - 2 * R : Wo - 2 * R;
 side_z0 = Edge_chamfer + 2;
 side_z1 = min(press ? snap_z - groove_d - 1 : Hb - 2,
-              Text_face == "front" && nl > 0 ? z_latch_bot - 1.5 : Hb,
+              Text_face == "front" && nl > 0 ? min(z_latch_bot, z_bar - webp) - 1.5 : Hb,
               Text_face == "back" && nh > 0 ? Hb - web - 1.5 : Hb);
 side_zc = (side_z0 + side_z1) / 2;
 
@@ -554,9 +563,9 @@ function voronoi_cells(w, h, rr, boxes, id) =
 assert(nh == 0 || Hb >= web + 1,
     str("Base is only ", Hb, " mm tall; the hinge needs ", ceil((web + 1) * 10) / 10,
         ". Raise Inner_height or lower Lid_height."));
-assert(nl == 0 || z_latch_bot >= 1,
-    str("Latch would hang below the base. Lower Latch_drop or raise the base (",
-        "base height is ", Hb, " mm)."));
+assert(nl == 0 || z_bar >= webp + 1,
+    str("Base is only ", Hb, " mm tall; the latch needs ", ceil((Latch_drop + webp + 1) * 10) / 10,
+        ". Raise Inner_height, or lower Lid_height or Latch_drop."));
 assert(nh == 0 || Lid_height >= web + Edge_chamfer + 0.5,
     str("Lid_height must be at least ", ceil((web + Edge_chamfer + 0.5) * 10) / 10, " for the hinge."));
 assert(Lid_height - Lid_top_thickness >= Rim_gap + Lip_thickness + 1,
@@ -1015,13 +1024,19 @@ module vring(zc, inset, h, keep_inset) difference() {
 }
 
 // ------------------------------------------------------------------- base ---
-module keeper(xc) {
-    w = kl - 1;
-    xprism(xc - w / 2, w) polygon([
-        [y_front + 1, z_keeper],
-        [y_front - keeper_d, z_keeper],
-        [y_front - keeper_d, z_keeper + keeper_h - keeper_d],
-        [y_front + 1, z_keeper + keeper_h + 1]]);
+module bar_2d() translate([yl, z_bar]) intersection() {
+    circle(bar_r);
+    translate([-5, -bar_flat]) square([10, 10]);
+}
+
+// The latch bar and the two prongs that carry it, 45 deg underneath.
+module latch_bar(xc) {
+    for (x0 = [xc - Gl / 2, xc + Gl / 2 - k_prong])
+        rounded_prism(x0, k_prong, r_knuckle) rounded_2d(r_knuckle) hull() {
+            translate([yl, z_bar]) circle(prong_r);
+            translate([y_front, z_bar - webp]) square([1 + r_knuckle, webp + prong_r]);
+        }
+    xprism(xc - Gl / 2 + 2, Gl - 4) bar_2d();
 }
 
 module dividers() {
@@ -1048,7 +1063,7 @@ module base() {
                 knuckle(x - Gh / 2, kh, yh, Hb, Do / 2, -1);
                 knuckle(x + Gh / 2 - kh, kh, yh, Hb, Do / 2, -1);
             }
-            for (x = latch_x) keeper(x);
+            for (x = latch_x) latch_bar(x);
         }
         slab(Floor_thickness, Hb, Wall);
         for (x = hinge_x) pin_holes(x, Gh, yh, Hb);
@@ -1154,9 +1169,9 @@ module lid() {
 // The latch is rounded by "opening" its shape: shrink it by r, then grow it
 // back by r. That rounds every outside corner and edge and can only ever
 // remove material, so the rounded latch never reaches anywhere the sharp one
-// did not - the fit and swing checks still hold. The hook is rounded less
-// than the body: it is only keeper_d (1.5 mm) deep, and shrinking it by more
-// than half that would erase its catch face.
+// did not - the fit and swing checks still hold. The jaw is rounded less
+// than the body: it is only jaw_t (1.5 mm) thick, and shrinking it by more
+// than half that would erase it.
 r_body = min(Latch_rounding, arm_t / 2 - 0.15);
 r_hook = min(Latch_rounding, 0.4);
 
@@ -1181,33 +1196,29 @@ module rounded_prism(x0, len, r) {
     else xprism(x0, len) children();
 }
 
-// Knuckle, arm and thumb tab.
+// Knuckle, arm and thumb tab. y grows towards the wall.
 module latch_body_2d() union() {
-    translate([yl, Hb]) circle(kr);
     hull() {
         translate([yl, Hb]) circle(kr);
-        translate([ya_out, Hb - kr]) square([arm_t, kr]);
+        translate([yl - kr, Hb - kr]) square([arm_t, kr]);
     }
-    translate([ya_out, z_keeper - hook_h]) square([arm_t, Hb - (z_keeper - hook_h)]);
-    // thumb tab, flared outward
-    polygon([
-        [ya_in, z_keeper - hook_h + eps],
-        [ya_in, z_latch_bot],
-        [ya_out - tab_flare, z_latch_bot],
-        [ya_out, z_keeper - hook_h + eps]]);
+    translate([yl - kr, z_ring - jaw_out]) square([arm_t, Hb - z_ring + jaw_out]);
+    polygon([[arm_in, z_ring - jaw_out + eps], [arm_in, z_latch_bot],
+             [yl - kr - tab_flare, z_latch_bot], [yl - kr, z_ring - jaw_out + eps]]);
 }
 
-// Hook: runs in under the keeper; the lead-in cams the lid down. It starts
-// 1 mm inside the arm so its own rounded inner corners stay buried there.
+// Snap jaw: a C round the bar, open towards the wall. Its mouth is Latch_snap
+// narrower than the bar on each side and flares out as a lead-in.
 module latch_hook_2d() {
-    hook_top = z_keeper + Latch_preload;
-    lead = 0.6;
-    polygon([
-        [ya_in - 1, z_keeper - hook_h],
-        [y_front - arm_gap, z_keeper - hook_h],
-        [y_front - arm_gap, hook_top - lead],
-        [y_front - arm_gap - lead, hook_top],
-        [ya_in - 1, hook_top]]);
+    mt = bar_r - Latch_snap; mb = bar_flat - Latch_snap; ym = 1.45;   // the flat of the bar ends at 1.1
+    translate([yl, z_ring]) difference() {
+        union() {
+            circle(jaw_out);
+            translate([-kr + 0.6, -jaw_out]) square([kr - 0.6, 2 * jaw_out]);
+        }
+        intersection() { circle(jaw_in); translate([-5, -bar_flat - 0.1]) square([5 + ym, 10]); }
+        polygon([[0, -mb], [ym + 0.4, -mb], [ym + 3.4, -mb - 3], [ym + 3.4, mt + 3], [ym + 0.4, mt], [0, mt]]);
+    }
 }
 
 // ------------------------------------------------------------ printed pins ---
@@ -1265,6 +1276,11 @@ module latch(xc) difference() {
     }
     translate([xc - kl / 2 - 1, yl, Hb]) rotate([0, 90, 0])
         cylinder(d = Pivot_bore, h = kl + 2);
+    // room for the bar where it reaches into the arm
+    xprism(xc - kl / 2 - 1, kl + 2) translate([yl, z_ring]) intersection() {
+        circle(jaw_in);
+        translate([-5, -bar_flat - 0.1]) square([5, 10]);
+    }
 }
 
 // ----------------------------------------------------------------- insert ---

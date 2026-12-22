@@ -345,7 +345,7 @@ const SECTIONS = [
   { id: "lid", title: "Lid & closure", open: true,
     main: ["Lid_style", "Include_latch", "Printed_pins", "Snap_bead"],
     more: ["Hinge_count", "Hinge_screw_length", "Knuckle_rounding", "Pin_clearance",
-           "Latch_count", "Latch_screw_length", "Latch_drop", "Latch_preload", "Latch_rounding"] },
+           "Latch_count", "Latch_screw_length", "Latch_drop", "Latch_preload", "Latch_snap", "Latch_rounding"] },
   { id: "walls", title: "Walls & edges", open: false,
     main: ["Wall", "Corner_radius", "Edge_chamfer"],
     more: ["Floor_thickness", "Lid_top_thickness", "Lip_height", "Lip_thickness", "Rim_gap"] },
@@ -479,7 +479,7 @@ const DEPENDS = {
   Logo_style: LOGO, Logo_position: LOGO, Logo_width: LOGO, Logo_depth: LOGO,
   Logo_margin: v => LOGO(v) && v.Logo_position !== "center",
   Latch_count: LATCH, Latch_screw_length: LATCH, Latch_drop: LATCH,
-  Latch_preload: LATCH, Latch_rounding: LATCH,
+  Latch_preload: LATCH, Latch_snap: LATCH, Latch_rounding: LATCH,
 };
 const COLORS = { base: [0.29, 0.31, 0.34], lid: [0.40, 0.53, 0.38],
                  latch: [0.83, 0.65, 0.17], insert: [0.82, 0.54, 0.24],
@@ -897,6 +897,8 @@ function restore() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || "null");
     if (saved && saved.values) {
+      // Saved before the snap-on latch: these two were tuned for the old hook.
+      if (!("Latch_snap" in saved.values)) { delete saved.values.Latch_drop; delete saved.values.Latch_preload; }
       for (const [k, v] of Object.entries(saved.values)) {
         if (k === "Preset" || !(k in defaults)) continue;
         if (k === "Logo") { if (v && typeof v === "object" && typeof v.id === "string") values.Logo = v; continue; }
