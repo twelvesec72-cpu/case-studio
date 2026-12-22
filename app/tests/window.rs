@@ -17,12 +17,12 @@ fn start(folder: Option<PathBuf>, size: [f32; 2]) -> H {
 fn settle(h: &mut H) {
     let t = Instant::now();
     h.run_steps(3);
-    while h.state().busy > 0 && t.elapsed() < Duration::from_secs(20) {
+    while h.state().busy + h.state().bins.busy > 0 && t.elapsed() < Duration::from_secs(20) {
         std::thread::sleep(Duration::from_millis(10));
         h.step();
     }
     h.run_steps(6);
-    assert_eq!(h.state().busy, 0, "still rendering");
+    assert_eq!(h.state().busy + h.state().bins.busy, 0, "still rendering");
 }
 fn until(h: &mut H, what: &str, ok: impl Fn(&App) -> bool) {
     let t = Instant::now();
@@ -257,10 +257,13 @@ fn downloads_and_memory() {
     // An image that is not one.
     std::fs::write(dir.join("bad.png"), b"not a picture").unwrap();
     h.state_mut().use_logo(dir.join("bad.png"));
-    h.run_steps(2);
-    std::thread::sleep(Duration::from_millis(100));
+    let t = Instant::now();
+    while h.query_by_label_contains("not an image I can read").is_none() {
+        assert!(t.elapsed() < Duration::from_secs(20), "nothing said about the bad image");
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
     settle(&mut h);
-    assert!(h.query_by_label_contains("not an image I can read").is_some());
     // Closed and opened again, it is all still there.
     let was = h.state().s.clone();
     eframe::App::on_exit(h.state_mut());
@@ -269,6 +272,74 @@ fn downloads_and_memory() {
     assert_eq!(h.state().s, was);
     assert_eq!(Settings::load(&keep), was);
     assert!(!seen(&h, "Inside width"), "sections start closed");
+    drop(h);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn bins_tab() {
+    let dir = std::env::temp_dir().join(format!("cs-bins-{}", std::process::id()));
+    let (keep, out) = (dir.join("settings"), dir.join("out"));
+    std::fs::create_dir_all(&out).unwrap();
+    let mut h = start(Some(keep.clone()), [1440.0, 1100.0]);
+    h.state_mut().save_to = Some(out.clone());
+    assert!(!h.state().on_bins, "opens on cases the first time");
+    click(&mut h, Role::Tab, "Bins");
+    assert!(h.state().on_bins && !seen(&h, "Lid & closure") && !seen(&h, "Width"));
+    shot(&mut h, "bins");
+    for (id, name) in [("size", "Size"), ("shape", "Shape"), ("plate", "Nameplate"), ("soft", "TPU mat and feet"), ("style", "Style"), ("wall", "Wall mount"), ("fit", "Fit")] {
+        section(&mut h, name);
+        shot(&mut h, &format!("bins-{id}"));
+        section(&mut h, name);
+    }
+    click(&mut h, Role::CheckBox, "Show stacked");
+    shot(&mut h, "bins-stacked");
+    section(&mut h, "Nameplate");
+    h.state_mut().bins.b.names = "Washers, Nuts, A much longer name for a plate".into();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Made smaller to fit").is_some());
+    click(&mut h, Role::RadioButton, "Two-colour");
+    assert!(h.query_by_role_and_label(Role::Button, "Letters").is_some());
+    shot(&mut h, "bins-names");
+    section(&mut h, "Nameplate");
+    let names = ["Bin", "Nameplates", "Letters", "Mat", "Feet", "Fit test", "All parts (.zip)"];
+    for (i, n) in names.iter().enumerate() {
+        h.state_mut().bins.status.clear();
+        click(&mut h, Role::Button, n);
+        let t = Instant::now();
+        while !h.state().bins.status.starts_with("Saved") {
+            assert!(t.elapsed() < Duration::from_secs(20), "{n} was not saved: {:?}", h.state().bins.error);
+            std::thread::sleep(Duration::from_millis(10));
+            h.step();
+        }
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), i + 1);
+        h.run_steps(3);
+    }
+    let mut z = zip::ZipArchive::new(std::fs::File::open(out.join("bin_2x2x50.zip")).unwrap()).unwrap();
+    let mut inside: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().unwrap().to_string()).collect();
+    inside.sort();
+    assert_eq!(inside, ["README.txt", "bin.stl", "feet.stl", "letters.stl", "mat.stl", "nameplates.stl"]);
+    // A design that cannot work says so in words.
+    h.state_mut().bins.b.height = 25.0;
+    settle(&mut h);
+    assert!(h.state().bins.error.as_ref().unwrap().contains("“Height”"));
+    shot(&mut h, "bins-error");
+    h.state_mut().bins.b.height = 60.0;
+    settle(&mut h);
+    assert_eq!(h.state().bins.error, None);
+    // Reset touches only this tab, and it all comes back next time.
+    h.state_mut().s.set("Inner_width", 150.0);
+    click(&mut h, Role::Button, "Reset all");
+    assert_eq!((h.state().bins.b.height, h.state().s.num("Inner_width")), (50.0, 150.0));
+    h.state_mut().bins.b.wide = 3.0;
+    settle(&mut h);
+    eframe::App::on_exit(h.state_mut());
+    drop(h);
+    let mut h = start(Some(keep.clone()), [1440.0, 920.0]);
+    assert!(h.state().on_bins && h.state().bins.b.wide == 3.0 && h.state().bins.stacked);
+    click(&mut h, Role::Tab, "Cases");
+    assert!(seen(&h, "Lid & closure"));
+    no_error(&h);
     drop(h);
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -325,4 +396,83 @@ fn picture() {
     h.run_steps(10);
     no_error(&h);
     shot(&mut h, "readme");
+}
+/// Pictures of the nameplate designs and the scoop.
+#[test]
+#[ignore]
+fn plates_and_scoop() {
+    let mut h = start(None, [1440.0, 1000.0]);
+    click(&mut h, Role::Tab, "Bins");
+    let names = ["Gaskets", "Lug Nuts", "Spark Plugs", "Fuses", "Wing Nuts", "Washers"];
+    for ((design, _, _), name) in case_studio::bins::DESIGNS[1..].iter().zip(names) {
+        let t = &mut h.state_mut().bins;
+        (t.b.plate_design, t.b.names) = (design.to_string(), name.into());
+        settle(&mut h);
+        let v = &mut h.state_mut().bins.viewer;
+        (v.theta, v.phi) = (278f32.to_radians(), 14f32.to_radians());
+        v.fit();
+        h.run_steps(3);
+        shot(&mut h, &format!("plate-{}", design.replace(' ', "-")));
+    }
+    section(&mut h, "Nameplate");
+    shot(&mut h, "plate-panel");
+    h.state_mut().bins.b.plate_design = "data plate".into();
+    for style in ["Raised", "Engraved"] {
+        click(&mut h, Role::RadioButton, "Built in");
+        click(&mut h, Role::RadioButton, style);
+        shot(&mut h, &format!("built-{}", style.to_lowercase()));
+    }
+    click(&mut h, Role::RadioButton, "Raised");
+    click(&mut h, Role::RadioButton, "Replaceable");
+    section(&mut h, "Nameplate");
+    section(&mut h, "Shape");
+    click(&mut h, Role::CheckBox, "Scoop front");
+    assert!(h.query_by_role_and_label(Role::Button, "Mat").is_none(), "a scoop bin has no mat");
+    let v = &mut h.state_mut().bins.viewer;
+    (v.theta, v.phi) = (50f32.to_radians(), 52f32.to_radians());
+    v.fit();
+    h.run_steps(3);
+    shot(&mut h, "scoop");
+    click(&mut h, Role::CheckBox, "Scoop front");
+    assert!(h.query_by_role_and_label(Role::Button, "Mat").is_some(), "the mat comes back");
+}
+/// Pictures of the two ways to hang a bin.
+#[test]
+#[ignore]
+fn wall_mounts() {
+    let mut h = start(None, [1440.0, 1000.0]);
+    click(&mut h, Role::Tab, "Bins");
+    section(&mut h, "Wall mount");
+    for (name, how) in [("cleat", "French cleat"), ("screws", "Screw holes")] {
+        click(&mut h, Role::RadioButton, how);
+        assert_eq!(h.state().bins.error, None);
+        for (view, theta, phi) in [("back", 60.0f32, 12.0f32), ("front", 290.0, 42.0)] {
+            let v = &mut h.state_mut().bins.viewer;
+            (v.theta, v.phi) = (theta.to_radians(), phi.to_radians());
+            v.fit();
+            h.run_steps(3);
+            shot(&mut h, &format!("wall-{name}-{view}"));
+        }
+    }
+}
+/// Pictures of every bin style, for choosing between them.
+#[test]
+#[ignore]
+fn bin_styles() {
+    let names = ["Gaskets", "Lug Nuts", "Hose Clamps", "Spark Plugs", "Fuses", "Washers"];
+    for (stacked, wide) in [(false, 2.0), (true, 3.0)] {
+        let mut h = start(None, [1440.0, 1000.0]);
+        h.state_mut().on_bins = true;
+        for ((style, _, _), name) in case_studio::bins::STYLES.iter().zip(names) {
+            let t = &mut h.state_mut().bins;
+            (t.b.style, t.b.names, t.b.wide, t.stacked) = (style.to_string(), name.into(), wide, stacked);
+            settle(&mut h);
+            assert_eq!(h.state().bins.error, None);
+            let v = &mut h.state_mut().bins.viewer;
+            (v.theta, v.phi) = (332f32.to_radians(), 20f32.to_radians());
+            v.fit();
+            h.run_steps(3);
+            shot(&mut h, &format!("style-{}{}", style.replace(' ', "-"), if stacked { "-stack" } else { "" }));
+        }
+    }
 }

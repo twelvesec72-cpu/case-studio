@@ -1,4 +1,5 @@
 //! The window: options on the left, the case on the right.
+use crate::bins_tab::BinsTab;
 use crate::grid::Board;
 use crate::items::{self, Item, Layout, GROUPS};
 use crate::look::{self, *};
@@ -21,6 +22,9 @@ struct Fitted { to: [f64; 4], before: [f64; 4], items: Vec<Item> }
 
 pub struct App {
     pub s: Settings,
+    /// The Bins tab, and whether it is the one showing.
+    pub bins: BinsTab,
+    pub on_bins: bool,
     pub viewer: Viewer,
     worker: Worker,
     folder: Option<PathBuf>,
@@ -81,7 +85,9 @@ impl App {
         look::setup(&cc.egui_ctx);
         let s = folder.as_deref().map(Settings::load).unwrap_or_default();
         let ctx = cc.egui_ctx.clone();
+        let (bins, on_bins) = BinsTab::new(cc, folder.clone());
         App {
+            bins, on_bins,
             viewer: Viewer::new(cc.wgpu_render_state.clone()),
             worker: Worker::new(move || ctx.request_repaint()),
             folder, save_to: None, open: HashSet::new(), more: HashSet::new(),
@@ -187,7 +193,8 @@ impl App {
             ui.horizontal(|ui| {
                 note(ui, concat!("Case Studio ", env!("CARGO_PKG_VERSION")), MUTED);
                 ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
-                    if ui.add(quiet("Reset all")).on_hover_text("Puts every option back to its starting value").clicked() {
+                    if ui.add(quiet("Reset all")).on_hover_text("Puts every option on this tab back to its starting value").clicked() {
+                        if self.on_bins { self.bins.reset(); return; }
                         self.s = Settings { open: self.s.open, ..Settings::default() };
                         (self.tray_sel, self.fitted, self.fit_note) = (None, None, "");
                         self.logo_error.clear();
@@ -200,8 +207,11 @@ impl App {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 18, bottom: 12 }).show(ui, |ui| {
                     ui.label(RichText::new("Case Studio").font(bold(19.0)));
-                    ui.label(RichText::new("Hinged or press-fit hard case, printed in parts").size(13.0).color(MUTED));
+                    ui.label(RichText::new(if self.on_bins { "Stackable bins in any mix of sizes" } else { "Hinged or press-fit hard case, printed in parts" }).size(13.0).color(MUTED));
+                    ui.add_space(10.0);
+                    if let Some(bins) = tabs(ui, &["Cases", "Bins"], self.on_bins as usize) { self.on_bins = bins == 1; }
                     ui.add_space(12.0);
+                    if self.on_bins { self.bins.panel(ui); return; }
                     let units = if self.s.insert_on() { self.placed().units } else { 0 };
                     for sec in SECTIONS {
                         egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, LINE)).corner_radius(10).show(ui, |ui| {
@@ -660,46 +670,14 @@ impl App {
         self.viewer.open = self.s.open as f32;
         self.viewer.press = self.s.press();
         self.viewer.lift = self.s.num("Lid_height") as f32 + 15.0;
-        if r.dragged() {
-            ui.set_cursor_icon(egui::CursorIcon::Grabbing);
-            self.viewer.spin = false;
-            let pan = !r.dragged_by(egui::PointerButton::Primary) || ui.input(|i| i.modifiers.shift);
-            if pan { self.viewer.pan(r.drag_delta(), rect.height()); } else { self.viewer.turn(r.drag_delta()); }
-        }
-        if r.double_clicked() { self.viewer.fit(); }
-        if r.contains_pointer() {
-            let (wheel, pinch) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
-            if wheel != 0.0 || pinch != 1.0 { self.viewer.zoom((-wheel * 0.0024).exp() / pinch); }
-        }
-        if self.viewer.spin {
-            self.viewer.theta -= ui.input(|i| i.stable_dt.min(0.1)) * 0.5;
-            ui.request_repaint();
-        }
-        let ppp = ui.pixels_per_point();
-        let px = [(rect.width() * ppp).round() as u32, (rect.height() * ppp).round() as u32];
-        if let Some(id) = self.viewer.draw(px) {
-            ui.painter().image(id, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        } else if !self.viewer.works() {
-            centred(ui, rect.center(), "The 3D preview is off: this PC's graphics could not be started. Downloads still work.", 13.5, MUTED);
-        }
+        look_round(ui, &r, rect, &mut self.viewer);
 
         // Status, top right
         let inner = rect.shrink(16.0);
-        let mut y = inner.top();
         let busy = self.busy > 0 && self.sent_at.elapsed() > Duration::from_millis(150);
         if self.busy > 0 { ui.request_repaint_after(Duration::from_millis(80)); }
         let status = if self.saving.is_some() { "Saving…".to_string() } else if busy { "Rendering…".into() } else { self.status.clone() };
-        for (t, gap) in [(status.as_str(), 24.0), ("Drag to rotate", 17.0), ("Right-drag to pan · scroll to zoom", 17.0)] {
-            let g = line(ui, t, look::font(12.0), MUTED, 260.0);
-            let at = pos2(inner.right() - g.size().x, y + 5.0);
-            if gap > 20.0 {
-                ui.interact(Rect::from_min_size(at, g.size().max(vec2(1.0, 1.0))), ui.scope_id().with("status"), Sense::hover())
-                    .widget_info(|| WidgetInfo::labeled(Role::Label, true, t));
-                if busy || self.saving.is_some() { egui::Spinner::new().color(ACCENT).paint_at(ui, Rect::from_center_size(at + vec2(-14.0, g.size().y / 2.0), vec2(13.0, 13.0))); }
-            }
-            ui.painter().galley(at, g, MUTED);
-            y += gap;
-        }
+        status_line(ui, inner, &status, busy || self.saving.is_some());
         // Facts about the design, top left
         let (left, right) = (inner.left(), inner.right() - 220.0);
         let mut at = inner.min;
@@ -760,16 +738,7 @@ impl App {
     }
     /// A floating card, sized by what was in it last time.
     fn card(&mut self, ui: &mut Ui, name: &str, rect: Rect, add: impl FnOnce(&mut Self, &mut Ui)) {
-        let r = ui.scope_builder(UiBuilder::new().id_salt(name).max_rect(Rect::from_min_size(rect.min, vec2(2000.0, 200.0))).layout(Flow::left_to_right(Align::Min)), |ui| {
-            egui::Frame::new().fill(Color32::from_white_alpha(235)).stroke(Stroke::new(1.0, Color32::from_black_alpha(15))).corner_radius(12)
-                .shadow(egui::Shadow { offset: [0, 2], blur: 12, spread: 0, color: Color32::from_black_alpha(18) }).inner_margin(egui::Margin::symmetric(12, 8))
-                .show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 7.0; add(self, ui) })).response.rect
-        }).inner;
-        let key = egui::Id::unique(("card", name));
-        if ui.data(|d| d.get_temp::<egui::Vec2>(key)) != Some(r.size()) {
-            ui.data_mut(|d| d.insert_temp(key, r.size()));
-            ui.request_repaint();
-        }
+        floating(ui, name, rect, |ui| add(self, ui));
     }
     fn save(&mut self, part: &'static str, frame: &eframe::Frame) {
         self.saving = Some(part);
@@ -796,20 +765,78 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.hear();
+        self.bins.hear();
         let ctx = ui.ctx().clone();
         // A picture dropped on the window becomes the logo.
-        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| p.is_file())) {
+        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| p.is_file())).filter(|_| !self.on_bins) {
             self.open.insert("logo");
             self.use_logo(p);
         }
         let w = (ui.max_rect().width() * 0.28).clamp(350.0, 400.0);
         egui::Panel::left("options").exact_size(w).resizable(false).frame(egui::Frame::new().fill(PANEL)).show(ui, |ui| self.panel(ui, frame));
-        egui::CentralPanel::no_frame().show(ui, |ui| self.stage(ui, frame));
+        egui::CentralPanel::no_frame().show(ui, |ui| if self.on_bins { self.bins.stage(ui, frame, self.save_to.as_ref()) } else { self.stage(ui, frame) });
         self.licence_window(&ctx);
-        self.keep_up(&ctx);
+        // Only the tab on show is worked on.
+        if self.on_bins { self.bins.keep_up(&ctx, true); } else { self.keep_up(&ctx); self.bins.keep_up(&ctx, false); }
     }
     fn on_exit(&mut self) {
         self.keep();
+        self.bins.keep(self.on_bins);
+    }
+}
+/// Draws the model, and turns it with the mouse.
+pub fn look_round(ui: &mut Ui, r: &egui::Response, rect: Rect, viewer: &mut Viewer) {
+    if r.dragged() {
+        ui.set_cursor_icon(egui::CursorIcon::Grabbing);
+        viewer.spin = false;
+        let pan = !r.dragged_by(egui::PointerButton::Primary) || ui.input(|i| i.modifiers.shift);
+        if pan { viewer.pan(r.drag_delta(), rect.height()); } else { viewer.turn(r.drag_delta()); }
+    }
+    if r.double_clicked() { viewer.fit(); }
+    if r.contains_pointer() {
+        let (wheel, pinch) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
+        if wheel != 0.0 || pinch != 1.0 { viewer.zoom((-wheel * 0.0024).exp() / pinch); }
+    }
+    if viewer.spin {
+        viewer.theta -= ui.input(|i| i.stable_dt.min(0.1)) * 0.5;
+        ui.request_repaint();
+    }
+    let ppp = ui.pixels_per_point();
+    let px = [(rect.width() * ppp).round() as u32, (rect.height() * ppp).round() as u32];
+    if let Some(id) = viewer.draw(px) {
+        ui.painter().image(id, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    } else if !viewer.works() {
+        centred(ui, rect.center(), "The 3D preview is off: this PC's graphics could not be started. Downloads still work.", 13.5, MUTED);
+    }
+}
+/// What is going on, top right, over how to use the view.
+pub fn status_line(ui: &mut Ui, inner: Rect, status: &str, busy: bool) {
+    let mut y = inner.top();
+    for (t, gap) in [(status, 24.0), ("Drag to rotate", 17.0), ("Right-drag to pan · scroll to zoom", 17.0)] {
+        let g = line(ui, t, look::font(12.0), MUTED, 260.0);
+        let at = pos2(inner.right() - g.size().x, y + 5.0);
+        if gap > 20.0 {
+            ui.interact(Rect::from_min_size(at, g.size().max(vec2(1.0, 1.0))), ui.scope_id().with("status"), Sense::hover())
+                .widget_info(|| WidgetInfo::labeled(Role::Label, true, t));
+            if busy { egui::Spinner::new().color(ACCENT).paint_at(ui, Rect::from_center_size(at + vec2(-14.0, g.size().y / 2.0), vec2(13.0, 13.0))); }
+        }
+        ui.painter().galley(at, g, MUTED);
+        y += gap;
+    }
+}
+/// How big a floating card was last time.
+pub fn card_size(ui: &Ui, name: &str) -> egui::Vec2 { ui.data(|d| d.get_temp::<egui::Vec2>(egui::Id::unique(("card", name)))).unwrap_or(vec2(400.0, 46.0)) }
+/// A floating card, sized by what was in it last time.
+pub fn floating(ui: &mut Ui, name: &str, rect: Rect, add: impl FnOnce(&mut Ui)) {
+    let r = ui.scope_builder(UiBuilder::new().id_salt(name).max_rect(Rect::from_min_size(rect.min, vec2(2000.0, 200.0))).layout(Flow::left_to_right(Align::Min)), |ui| {
+        egui::Frame::new().fill(Color32::from_white_alpha(235)).stroke(Stroke::new(1.0, Color32::from_black_alpha(15))).corner_radius(12)
+            .shadow(egui::Shadow { offset: [0, 2], blur: 12, spread: 0, color: Color32::from_black_alpha(18) }).inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 7.0; add(ui) })).response.rect
+    }).inner;
+    let key = egui::Id::unique(("card", name));
+    if ui.data(|d| d.get_temp::<egui::Vec2>(key)) != Some(r.size()) {
+        ui.data_mut(|d| d.insert_temp(key, r.size()));
+        ui.request_repaint();
     }
 }
 /// The window's title-bar icon.

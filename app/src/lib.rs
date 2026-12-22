@@ -1,4 +1,6 @@
 pub mod app;
+pub mod bins;
+pub mod bins_tab;
 pub mod export;
 pub mod grid;
 pub mod items;

@@ -173,3 +173,34 @@ pub fn chip(ui: &mut Ui, at: egui::Pos2, name: &str, text: &str, warn: bool, rig
 pub fn centred(ui: &Ui, at: egui::Pos2, text: &str, size: f32, colour: Color32) {
     ui.painter().text(at, Align2::CENTER_CENTER, text, font(size), colour);
 }
+/// A row of tabs; the one just clicked, if it was not showing.
+pub fn tabs(ui: &mut Ui, names: &[&str], on: usize) -> Option<usize> {
+    let mut to = None;
+    egui::Frame::new().fill(HOVER).corner_radius(9).inner_margin(3).show(ui, |ui| ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let w = (ui.available_width() - 3.0 * (names.len() - 1) as f32) / names.len() as f32;
+        for (i, n) in names.iter().enumerate() {
+            let here = i == on;
+            let (fill, ink, edge) = if here { (Color32::WHITE, INK, LINE) } else { (Color32::TRANSPARENT, MUTED, Color32::TRANSPARENT) };
+            let r = ui.add(egui::Button::new(egui::RichText::new(*n).font(bold(13.5)).color(ink)).fill(fill).stroke(Stroke::new(1.0, edge)).min_size(vec2(w, 30.0)));
+            r.widget_info(|| WidgetInfo::selected(Role::Tab, true, here, *n));
+            if r.clicked() && !here { to = Some(i); }
+        }
+    }));
+    to
+}
+/// Buttons in a row, one of them chosen.
+pub fn choose(ui: &mut Ui, v: &mut String, all: &[(&str, &str)]) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().button_padding.x = 4.0;
+        let w = (ui.available_width() - 6.0 * (all.len() - 1) as f32) / all.len() as f32;
+        for (x, name) in all {
+            let on = v == x;
+            let (fill, ink, edge) = if on { (ACCENT_SOFT, ACCENT, ACCENT) } else { (Color32::WHITE, MUTED, LINE) };
+            let r = ui.add(egui::Button::new(egui::RichText::new(*name).size(12.5).color(ink)).fill(fill).stroke(Stroke::new(1.0, edge)).min_size(vec2(w, 28.0)));
+            r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, *name));
+            if r.clicked() { *v = x.to_string(); }
+        }
+    });
+}
