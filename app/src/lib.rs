@@ -1,6 +1,11 @@
+#[macro_use]
+mod form;
 pub mod app;
 pub mod bins;
 pub mod bins_tab;
+pub mod canister;
+pub mod canister_tab;
+
 pub mod export;
 pub mod grid;
 pub mod items;

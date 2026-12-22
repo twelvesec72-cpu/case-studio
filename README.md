@@ -1,7 +1,7 @@
 <h1 align="center">Case Studio</h1>
 
 <p align="center">
-  <b>Design storage cases and stackable bins, see them in 3D, and print them.</b><br>
+  <b>Design storage cases, stackable bins and screw-top canisters, see them in 3D, and print them.</b><br>
   Runs on your own PC. No account, no cloud, no CAD skills.
 </p>
 
@@ -12,6 +12,7 @@
 | **39 ready-made pockets** | Batteries, memory cards and handheld games |
 | **One-click fit** | Sizes the whole case around what you put in it |
 | **Stackable bins** | Five vintage shop styles, any mix of sizes, on a bench or a wall |
+| **Screw-top canisters** | Six vintage styles, with lids you can swap |
 | **3 ways to close** | Hinge and latch, hinge only, or press-fit |
 | **12 textures** | Honeycomb to tire tracks, in any size |
 | **Text and logos** | Raised, engraved or two-colour |
@@ -116,6 +117,31 @@ push into the bottom of either.
 > bin, a nameplate and feet, plus a piece of wall strip if you chose the cleat. Print the bin
 > twice and stack them, then adjust the gaps under **Fit** if needed.
 
+## Screw-top canisters
+
+![Five canisters with screw-on lids: Art deco, Grease tin, Oil drum, Fuel cap and Piston](docs/canisters.jpg)
+
+The **Canisters** tab makes round containers in six styles: **Oil drum**, **Grease tin**,
+**Fuel cap**, **Piston**, **Art deco** and **Plain**. All twelve textures wrap right round
+them. They can be 25 to 150 mm wide and 15 to 200 mm deep inside.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/canisters-mix.jpg" alt="Three canisters of different depths, each with a lid from another style"></td>
+<td width="50%"><img src="docs/canisters-lid.jpg" alt="A canister lid with text round the edge and a nut logo in a second colour"></td>
+</tr>
+<tr>
+<td><b>Mix and match.</b> Any lid fits any container with the same inside width, wall and thread settings, whatever its depth.</td>
+<td><b>Label the lid.</b> Text in the centre or round the edge, plus your logo: raised, engraved or in a second colour.</td>
+</tr>
+</table>
+
+The thread is coarse with 45° sides, so both parts print without supports.
+
+> **The canisters are new and have not been test-printed.** Download **Thread test** first:
+> two short rings with your exact thread. If they are stiff, raise **Thread gap**; if they
+> are sloppy, lower it.
+
 ## A few parts, no supports
 
 <table>
@@ -131,13 +157,15 @@ push into the bottom of either.
 
 ![The Bins tab with the styles on the left and stacked bins on the right](docs/app-bins.png)
 
+![The Canisters tab with the container and lid styles on the left and a canister on the right](docs/app-canisters.png)
+
 Change a setting and the 3D view follows, usually in under a second. Then download one
 part, or everything as a zip.
 
 It is one small program, written in Rust. It needs no installer, browser, OpenSCAD,
 Python or internet connection.
 
-<sub>The pictures of cases and bins are 3D renders of the app's own models. The batteries, cards and
+<sub>The pictures of cases, bins and canisters are 3D renders of the app's own models. The batteries, cards and
 games in them are stand-ins.</sub>
 
 ## Get started
@@ -185,6 +213,7 @@ For a case it also has the hardware list and your design as an OpenSCAD file you
 | Pins | They lie on a flat side. Use 100% infill, and a brim if they lift. PETG should outlast PLA. |
 | Inlays | Load the inlay together with its lid or base as one object, and give it its own filament. |
 | Bins | No supports. Print the nameplates face up. |
+| Canisters | No supports, layers of 0.2 mm or finer. The lid prints top-down. |
 | Mat and feet | Flexible filament (TPU). |
 | Wall strip | On its back. Fix it with countersunk screws into studs or wall anchors. |
 | Tread plate | The lid top may come out a little rough. Turn off **Pattern on lid top** if so. |
@@ -202,6 +231,7 @@ For a case it also has the hardware list and your design as an OpenSCAD file you
 | `app/` | The app: geometry, item layout, window and 3D view, in Rust. |
 | `app/tests/` | Checks, including every part against OpenSCAD's version of it. |
 | `app/src/bin*.rs` | The bins, which are only in the app. |
+| `app/src/canister*.rs` | The canisters, which are only in the app. |
 | `hinged_case.scad` | The original case model. The app reads its settings and starting values from here. |
 | `case_studio.py`, `case_studio.html`, `logo_tools.py` | Version 1, which ran OpenSCAD behind a web page. The checks still use it. |
 

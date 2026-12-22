@@ -55,6 +55,24 @@ impl OutlineBuilder for Pen {
     fn close(&mut self) {}
 }
 
+/// `text` without control characters and anything the font cannot draw.
+pub fn drawable(text: &str, font_name: &str) -> String {
+    let face = Face::from_slice(font(font_name), 0);
+    text.trim().chars().filter(|c| !c.is_control() && face.as_ref().is_some_and(|f| f.glyph_index(*c).is_some())).collect()
+}
+/// Each letter by itself, starting at x = 0, with how far along the line it goes and its width.
+pub fn letters(text: &str, font_name: &str, size: f64, res: f64) -> Vec<(Loops, f64, f64)> {
+    let face = Face::from_slice(font(font_name), 0).expect("built-in font");
+    let scale = size * 100.0 / 72.0 / face.units_per_em() as f64;
+    let mut x = 0.0;
+    text.chars().map(|c| {
+        let wide = face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g)).unwrap_or(0) as f64 * scale;
+        let l = (shape(c.encode_utf8(&mut [0; 4]), font_name, size, res).0, x, wide);
+        x += wide;
+        l
+    }).collect()
+}
+
 /// Outlines of `text`, and the box round them: [x, y, width, height].
 pub fn shape(text: &str, font_name: &str, size: f64, res: f64) -> (Loops, [f64; 4]) {
     let face = Face::from_slice(font(font_name), 0).expect("built-in font");

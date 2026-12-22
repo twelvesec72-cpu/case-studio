@@ -28,6 +28,8 @@ pub struct Panel {
     pub zc: f64,
     pub on: bool,
     pub cells: Vec<Cell>,
+    /// Runs right round something, so that its two ends meet.
+    pub round: bool,
 }
 
 /// Patterns cut right across a panel, not made of cells.
@@ -67,7 +69,7 @@ pub fn panel(p: &P, on: bool, id: i64, w: f64, h: f64, rr: f64, zc: f64, boxes: 
     let fits = if p.Texture == "tire tracks" { w.min(h) > 9.0 } else { w > p.Pattern_size && h > p.Pattern_size };
     let on = on && fits;
     let cells = if on && !across(&p.Texture) { cells(p, w, h, rr, &boxes, id) } else { Vec::new() };
-    Panel { w, h, rr, boxes, id, zc, on, cells }
+    Panel { w, h, rr, boxes, id, zc, on, cells, round: false }
 }
 
 /// Is (x, y) inside a w x h rectangle on the origin with corner radius rr?
@@ -90,7 +92,7 @@ fn cells(p: &P, w: f64, h: f64, rr: f64, boxes: &[Box4], id: i64) -> Vec<Cell> {
     let mut out = Vec::new();
     let fits = |u, v| inside(u, v, w, h, rr);
     match p.Texture.as_str() {
-        "voronoi" => return voronoi(p, w, h, rr, boxes, id),
+        "voronoi" => return voronoi(p, w, h, rr, boxes, id, i64::MAX),
         "diamond" => {
             let (a, q) = (d.dia_a, d.dia_a + d.pg / SQRT_2);
             let (ni, nj) = ((w / (2.0 * q)).ceil() as i64 + 1, (h / (2.0 * q)).ceil() as i64 + 1);
@@ -195,15 +197,16 @@ fn clip(poly: &[V2], (n, d): Line) -> Vec<V2> {
 }
 
 /// Seed points on a shifted hex grid. Each cell is what is left of the panel
-/// after cutting halfway to its neighbours, less half the gap.
-fn voronoi(p: &P, w: f64, h: f64, rr: f64, boxes: &[Box4], id: i64) -> Vec<Cell> {
+/// after cutting halfway to its neighbours, less half the gap. The seeds repeat
+/// after every `repeat` columns.
+fn voronoi(p: &P, w: f64, h: f64, rr: f64, boxes: &[Box4], id: i64, repeat: i64) -> Vec<Cell> {
     let vp = 1.6 * p.Pattern_size;
     let dv = vp * 3f64.sqrt() / 2.0;
     let (ni, nj) = ((w / vp / 2.0).ceil() as i64 + 2, (h / dv / 2.0).ceil() as i64 + 2);
     let (nu, nv) = (2 * ni + 1, 2 * nj + 1);
     let rnd = rands(-0.36, 0.36, (2 * nu * nv) as usize, p.Pattern_seed * 101.0 + (id * 7) as f64 + round(h));
     let pt = |j: i64, i: i64| {
-        let k = 2 * (j * nu + i) as usize;
+        let k = 2 * (j * nu + i % repeat) as usize;
         [((i - ni) as f64 + (j % 2) as f64 / 2.0 + rnd[k]) * vp, (j - nj) as f64 * dv + rnd[k + 1] * vp]
     };
     let (step, count) = if rr > 0.0 { (15.0, 24) } else { (90.0, 4) };
@@ -435,7 +438,7 @@ fn lug(q: &[V2], b: f64, pd: f64) -> M {
 /// One or more tracks along the panel's long way, sized to fill it.
 fn tire_tracks(p: &P, a: &Panel) -> M {
     let t = tread(&p.Tire_tread);
-    let (along, across) = (a.w.max(a.h), a.w.min(a.h));
+    let (along, across) = if a.round { (a.w, a.h) } else { (a.w.max(a.h), a.w.min(a.h)) };
     let n = round(across / (4.5 * p.Pattern_size)).max(1.0);
     let lane = across / n;
     let half = if n > 1.0 { 0.44 * lane } else { lane / 2.0 };
@@ -451,7 +454,7 @@ fn tire_tracks(p: &P, a: &Panel) -> M {
     let b = bev(p, room - gap / 2.0);
     let m = (along / rep / 2.0).ceil() as i64 + 2;
     // Slide the tread along so no lug corner falls almost on a trimmed edge.
-    let ax = if a.w >= a.h { 0 } else { 1 };
+    let ax = if a.round || a.w >= a.h { 0 } else { 1 };
     let mut trims = vec![-along / 2.0, along / 2.0];
     trims.extend(a.boxes.iter().flat_map(|t| [t[ax] - t[ax + 2], t[ax] + t[ax + 2]]));
     let ends: Vec<f64> = lugs.iter().flat_map(|g| [gap / 2.0, gap / 2.0 + b].map(|d| inset(g, d))).flatten().map(|c| c[0]).collect();
@@ -518,7 +521,9 @@ fn topographic(p: &P, a: &Panel) -> M {
     let waves: Vec<Wave> = (0..TOPO_N).map(|i| {
         let t = 180.0 * (i as f64 + r[3 * i]) / TOPO_N as f64;
         let l = ps * (6.0 + 7.0 * r[3 * i + 1]);
-        Wave { x: 360.0 * cosd(t) / l, y: 360.0 * sind(t) / l, phase: 360.0 * r[3 * i + 2], amp: l / (2.0 * PI * (TOPO_N as f64 / 2.0).sqrt()) / step }
+        // Whole waves only, where the ends have to meet.
+        let whole = |x: f64| if a.round { round(x * a.w / 360.0) * 360.0 / a.w } else { x };
+        Wave { x: whole(360.0 * cosd(t) / l), y: 360.0 * sind(t) / l, phase: 360.0 * r[3 * i + 2], amp: l / (2.0 * PI * (TOPO_N as f64 / 2.0).sqrt()) / step }
     }).collect();
     let edges = |k: usize, size: f64| -> Vec<f64> {
         [-size / 2.0, size / 2.0].into_iter().chain(a.boxes.iter().flat_map(move |b| [b[k] - b[k + 2], b[k] + b[k + 2]])).collect()
@@ -527,6 +532,7 @@ fn topographic(p: &P, a: &Panel) -> M {
     // Nudged off any trimmed edge it all but touches.
     let off = |x: f64, es: &[f64]| es.iter().find(|e| (x - **e).abs() < 0.02).map_or(x, |e| e + 0.03);
     let st = (ps / 4.0).max(a.w / 120.0).max(a.h / 120.0);
+    let st = if a.round { a.w / 2.0 / (a.w / 2.0 / st).ceil() } else { st };
     let (nu, nv) = ((a.w / st / 2.0).ceil() as i64 + 1, (a.h / st / 2.0).ceil() as i64 + 1);
     let f: Vec<Vec<f64>> = (-nv..=nv).map(|j| (-nu..=nu).map(|i| {
         let (u, v) = (i as f64 * st, j as f64 * st + a.zc);
@@ -564,4 +570,56 @@ fn topographic(p: &P, a: &Panel) -> M {
     }
     let lines = X::from_polygons_with_fill_rule(&strips, FillRule::NonZero).intersection(&panel_2d(p, a));
     extrude(&lines, p.Pattern_depth + 0.5).translate(0.0, 0.0, -p.Pattern_depth)
+}
+
+// ---------------------------------------------------------- round a cylinder ---
+/// How far along the face a pattern repeats.
+fn period(p: &P, h: f64) -> f64 {
+    let d = Dim::new(p);
+    match p.Texture.as_str() {
+        "diamond" => 2.0 * (d.dia_a + d.pg / SQRT_2),
+        "ribs" => d.ps + d.pg,
+        "triangles" => d.tri_s,
+        "basket weave" => 2.0 * d.bar_b,
+        "tread plate" => 2.0 * d.tread_p,
+        "chevron" => 2.0 * d.chev_u,
+        "voronoi" => 1.6 * d.ps,
+        "tire tracks" => {
+            let n = round(h / (4.5 * d.ps)).max(1.0);
+            tread(&p.Tire_tread).rep * if n > 1.0 { 0.44 * h / n } else { h / 2.0 }
+        }
+        _ => (d.ps + d.pg) * 3f64.sqrt(),
+    }
+}
+/// Cuts a pattern into a cylinder of radius r standing on the origin, over a
+/// height h about z = 0. It is stretched a little so that a whole number of
+/// repeats goes round, and there is no seam.
+pub fn wrapped(p: &P, r: f64, h: f64, id: i64) -> Vec<M> {
+    let (around, per) = (2.0 * PI * r, period(p, h));
+    let fits = if p.Texture == "tire tracks" { h > 9.0 } else { h > p.Pattern_size };
+    if !fits { return Vec::new(); }
+    let n = if p.Texture == "topographic" { 1.0 } else { round(around / per).max(3.0) };
+    let w = if p.Texture == "topographic" { around } else { n * per };
+    let mut a = Panel { w, h, rr: 0.0, boxes: vec![], id, zc: 0.0, on: true, cells: vec![], round: true };
+    // The two halves overlap by a hair where they meet.
+    let halves: Vec<M> = if across(&p.Texture) || p.Texture == "tread plate" {
+        if p.Texture == "tread plate" {
+            let e = Dim::new(p).tread_e + 1.0;
+            a.cells = cells(p, w + 6.0 * per, h, 0.0, &[], id);
+            a.cells.retain(|c| c.u.abs() < w / 2.0 + e);
+        }
+        // Topographic and tyre tracks take their repeat from the width; draw past the ends, then trim.
+        let m = cutter(p, &a);
+        [-1.0, 1.0].iter().map(|s| m.intersection(&M::cube(w / 2.0 + 0.01, h + 2.0, 20.0, true).translate(s * (w / 4.0 - 0.005), 0.0, 0.0))).collect()
+    } else {
+        let mut all = if p.Texture == "voronoi" { voronoi(p, w + 8.0 * per, h, 0.0, &[], id, n as i64) } else { cells(p, w + 6.0 * per, h, 0.0, &[], id) };
+        all.retain(|c| c.u >= -w / 2.0 - 1e-6 && c.u < w / 2.0 - 1e-6);
+        let (left, right) = all.into_iter().partition::<Vec<_>, _>(|c| c.u < 0.0);
+        [left, right].into_iter().map(|c| cutter(p, &Panel { cells: c, ..a.clone() })).collect()
+    };
+    let step = (0.12 * r).sqrt();
+    halves.into_iter().filter(|m| !m.is_empty()).map(|m| m.scale(around / w, 1.0, 1.0).refine_to_length(step).warp(|u, v, z| {
+        let t = (u / r).to_degrees() - 90.0;
+        [(r + z) * cosd(t), (r + z) * sind(t), v]
+    })).collect()
 }

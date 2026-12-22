@@ -8,7 +8,7 @@
 use crate::params::{self, P};
 use crate::solid::*;
 use crate::{stl, text, texture};
-use serde_json::{json, Map, Value};
+use serde_json::json;
 use std::io::Write;
 
 #[path = "bin_styles.rs"]
@@ -42,39 +42,8 @@ pub const PLATE_T: f64 = 1.8;
 const LETTER: f64 = 0.6;
 const FN: usize = 48;
 
-macro_rules! settings {
-    (num { $($n:ident = $nv:expr, $lo:expr, $hi:expr;)* } flag { $($b:ident = $bv:expr;)* } pick { $($c:ident = $cv:expr, $all:expr;)* } text { $($t:ident = $tv:expr;)* }) => {
-        #[derive(Clone, Debug, PartialEq)]
-        pub struct Bin { $(pub $n: f64,)* $(pub $b: bool,)* $(pub $c: String,)* $(pub $t: String,)* }
-        impl Default for Bin {
-            fn default() -> Self { Bin { $($n: $nv,)* $($b: $bv,)* $($c: $cv.into(),)* $($t: $tv.into(),)* } }
-        }
-        impl Bin {
-            pub fn to_json(&self) -> Value {
-                let mut m = Map::new();
-                $(m.insert(stringify!($n).into(), json!(self.$n));)* $(m.insert(stringify!($b).into(), json!(self.$b));)*
-                $(m.insert(stringify!($c).into(), json!(self.$c));)* $(m.insert(stringify!($t).into(), json!(self.$t));)*
-                Value::Object(m)
-            }
-            /// Anything missing or not valid keeps its starting value.
-            pub fn from_json(j: &Value) -> Self {
-                let mut s = Bin::default();
-                $(if let Some(x) = j[stringify!($n)].as_f64().filter(|x| ($lo..=$hi).contains(x)) { s.$n = x; })*
-                $(if let Some(x) = j[stringify!($b)].as_bool() { s.$b = x; })*
-                $(if let Some(x) = j[stringify!($c)].as_str().filter(|x| $all.contains(x)) { s.$c = x.into(); })*
-                $(if let Some(x) = j[stringify!($t)].as_str().filter(|x| x.chars().count() <= 200) { s.$t = x.into(); })*
-                (s.wide, s.deep, s.rail) = (s.wide.round(), s.deep.round(), s.rail.round());
-                s
-            }
-            /// Smallest and largest value of a number.
-            pub fn range(name: &str) -> std::ops::RangeInclusive<f64> {
-                match name { $(stringify!($n) => $lo..=$hi,)* _ => 0.0..=0.0 }
-            }
-        }
-    };
-}
 pub const TEXTURES: [&str; 13] = ["none", "grooves", "honeycomb", "diamond", "dots", "ribs", "triangles", "basket weave", "chevron", "tread plate", "tire tracks", "voronoi", "topographic"];
-settings! {
+settings! { Bin
     num {
         wide = 2.0, 1.0, 6.0; deep = 2.0, 1.0, 6.0; height = 50.0, 25.0, 150.0; front_height = 22.0, 12.0, 100.0; wall = 2.0, 1.6, 3.0;
         pattern_size = 5.0, 3.0, 14.0; plate_height = 14.0, 8.0, 30.0; letters = 7.0, 4.0, 24.0;
@@ -116,6 +85,7 @@ fn turned(p: &[(f64, f64)], x: f64, y: f64) -> M {
 }
 
 impl Bin {
+    fn tidy(&mut self) { (self.wide, self.deep, self.rail) = (self.wide.round(), self.deep.round(), self.rail.round()); }
     fn w(&self) -> f64 { self.wide * UNIT }
     fn d(&self) -> f64 { self.deep * UNIT }
     pub fn open(&self) -> bool { self.front == "open" }

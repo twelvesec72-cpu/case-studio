@@ -1,10 +1,11 @@
 //! The window: options on the left, the case on the right.
 use crate::bins_tab::BinsTab;
+use crate::canister_tab::CanisterTab;
 use crate::grid::Board;
 use crate::items::{self, Item, Layout, GROUPS};
 use crate::look::{self, *};
 use crate::params::{self, Kind, Pocket};
-use crate::settings::{self, cap, label, unit, Settings, SECTIONS, SUB};
+use crate::settings::{self, cap, label, unit, LogoPick, Settings, SECTIONS, SUB};
 use crate::tray::{self, Square};
 use crate::viewer::Viewer;
 use crate::worker::{Done, Job, Worker};
@@ -20,11 +21,14 @@ const SIZES: [&str; 4] = ["Inner_width", "Inner_depth", "Inner_height", "Lid_hei
 /// What "Fit case to items" did, while the case is still as it left it.
 struct Fitted { to: [f64; 4], before: [f64; 4], items: Vec<Item> }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tab { Cases, Bins, Canisters }
+
 pub struct App {
     pub s: Settings,
-    /// The Bins tab, and whether it is the one showing.
     pub bins: BinsTab,
-    pub on_bins: bool,
+    pub cans: CanisterTab,
+    pub tab: Tab,
     pub viewer: Viewer,
     worker: Worker,
     folder: Option<PathBuf>,
@@ -86,8 +90,10 @@ impl App {
         let s = folder.as_deref().map(Settings::load).unwrap_or_default();
         let ctx = cc.egui_ctx.clone();
         let (bins, on_bins) = BinsTab::new(cc, folder.clone());
+        let (cans, on_cans) = CanisterTab::new(cc, folder.clone());
+        let tab = if on_bins { Tab::Bins } else if on_cans { Tab::Canisters } else { Tab::Cases };
         App {
-            bins, on_bins,
+            bins, cans, tab,
             viewer: Viewer::new(cc.wgpu_render_state.clone()),
             worker: Worker::new(move || ctx.request_repaint()),
             folder, save_to: None, open: HashSet::new(), more: HashSet::new(),
@@ -194,7 +200,7 @@ impl App {
                 note(ui, concat!("Case Studio ", env!("CARGO_PKG_VERSION")), MUTED);
                 ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
                     if ui.add(quiet("Reset all")).on_hover_text("Puts every option on this tab back to its starting value").clicked() {
-                        if self.on_bins { self.bins.reset(); return; }
+                        match self.tab { Tab::Bins => return self.bins.reset(), Tab::Canisters => return self.cans.reset(), Tab::Cases => {} }
                         self.s = Settings { open: self.s.open, ..Settings::default() };
                         (self.tray_sel, self.fitted, self.fit_note) = (None, None, "");
                         self.logo_error.clear();
@@ -207,11 +213,11 @@ impl App {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 18, bottom: 12 }).show(ui, |ui| {
                     ui.label(RichText::new("Case Studio").font(bold(19.0)));
-                    ui.label(RichText::new(if self.on_bins { "Stackable bins in any mix of sizes" } else { "Hinged or press-fit hard case, printed in parts" }).size(13.0).color(MUTED));
+                    ui.label(RichText::new(match self.tab { Tab::Bins => "Stackable bins in any mix of sizes", Tab::Canisters => "Round canisters with screw-on lids", Tab::Cases => "Hinged or press-fit hard case, printed in parts" }).size(13.0).color(MUTED));
                     ui.add_space(10.0);
-                    if let Some(bins) = tabs(ui, &["Cases", "Bins"], self.on_bins as usize) { self.on_bins = bins == 1; }
+                    if let Some(i) = tabs(ui, &["Cases", "Bins", "Canisters"], self.tab as usize) { self.tab = [Tab::Cases, Tab::Bins, Tab::Canisters][i]; }
                     ui.add_space(12.0);
-                    if self.on_bins { self.bins.panel(ui); return; }
+                    match self.tab { Tab::Bins => return self.bins.panel(ui), Tab::Canisters => return self.cans.panel(ui, frame), Tab::Cases => {} }
                     let units = if self.s.insert_on() { self.placed().units } else { 0 };
                     for sec in SECTIONS {
                         egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, LINE)).corner_radius(10).show(ui, |ui| {
@@ -364,44 +370,9 @@ impl App {
     // ------------------------------------------------------------- logo ---
     fn logo(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
         self.head(ui, "Image");
-        let on = self.s.logo.clone();
-        ui.horizontal(|ui| {
-            if on.is_some() {
-                let (rect, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
-                ui.painter().rect(rect, 7.0, Color32::WHITE, Stroke::new(1.0, LINE), StrokeKind::Inside);
-                // The outline as it will be printed, shrunk to fit.
-                let pts = || self.logo_shape.iter().flatten();
-                let half = pts().flat_map(|p| p.iter().copied()).fold(0.01f32, |a, x| a.max(x.abs()));
-                let mut m = egui::Mesh::default();
-                for p in pts() { m.colored_vertex(rect.center() + vec2(p[0], -p[1]) * (17.0 / half), INK); }
-                m.indices = (0..m.vertices.len() as u32).collect();
-                ui.painter().add(m);
-            }
-            ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
-                if on.is_some() && ui.add(quiet("Remove")).clicked() { self.s.logo = None; self.logo_error.clear(); }
-                if ui.button(if on.is_some() { "Replace…" } else { "Choose image…" }).clicked() {
-                    let ask = rfd::FileDialog::new().set_parent(frame).set_title("Choose an image")
-                        .add_filter("Images", &["svg", "png", "jpg", "jpeg", "webp", "gif", "bmp"]);
-                    self.worker.pick(move || ask.pick_file());
-                }
-                let name = on.as_ref().map_or("No image", |l| &l.name);
-                ui.with_layout(Flow::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(name).truncate()));
-            });
-        });
-        note(ui, match &on {
-            None => "SVG works best. PNG and JPG are traced to an outline: dark parts, or the opaque parts of a transparent PNG, become the logo.",
-            Some(l) if l.traced => "Traced from a picture. Adjust the threshold until the preview looks right.",
-            Some(_) => "Vector artwork, used as drawn. Text must be turned into paths first.",
-        }, MUTED);
-        if !self.logo_error.is_empty() { note(ui, self.logo_error.clone(), DANGER); }
-        if let Some(l) = self.s.logo.as_mut().filter(|l| l.traced) {
-            ui.horizontal(|ui| {
-                let t = note(ui, "Threshold", MUTED);
-                ui.spacing_mut().slider_width = ui.available_width();
-                ui.add(egui::Slider::new(&mut l.threshold, 0.05..=0.95).step_by(0.05).show_value(false)).labelled_by(t.id);
-                l.threshold = tidy(l.threshold, 2);
-            });
-            ui.checkbox(&mut l.invert, RichText::new("Invert (use the light parts instead)").size(12.5).color(MUTED));
+        if logo_picker(ui, &mut self.s.logo, &mut self.logo_error, &self.logo_shape) {
+            let ask = ask_image(frame);
+            self.worker.pick(move || ask.pick_file());
         }
     }
     /// Uses a file as the logo, as if it had been chosen.
@@ -766,23 +737,77 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.hear();
         self.bins.hear();
+        self.cans.hear();
         let ctx = ui.ctx().clone();
         // A picture dropped on the window becomes the logo.
-        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| p.is_file())).filter(|_| !self.on_bins) {
-            self.open.insert("logo");
-            self.use_logo(p);
+        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| p.is_file())) {
+            match self.tab {
+                Tab::Cases => { self.open.insert("logo"); self.use_logo(p); }
+                Tab::Canisters => self.cans.use_logo(p),
+                Tab::Bins => {}
+            }
         }
         let w = (ui.max_rect().width() * 0.28).clamp(350.0, 400.0);
         egui::Panel::left("options").exact_size(w).resizable(false).frame(egui::Frame::new().fill(PANEL)).show(ui, |ui| self.panel(ui, frame));
-        egui::CentralPanel::no_frame().show(ui, |ui| if self.on_bins { self.bins.stage(ui, frame, self.save_to.as_ref()) } else { self.stage(ui, frame) });
+        egui::CentralPanel::no_frame().show(ui, |ui| match self.tab {
+            Tab::Bins => self.bins.stage(ui, frame, self.save_to.as_ref()),
+            Tab::Canisters => self.cans.stage(ui, frame, self.save_to.as_ref()),
+            Tab::Cases => self.stage(ui, frame),
+        });
         self.licence_window(&ctx);
         // Only the tab on show is worked on.
-        if self.on_bins { self.bins.keep_up(&ctx, true); } else { self.keep_up(&ctx); self.bins.keep_up(&ctx, false); }
+        if self.tab == Tab::Cases { self.keep_up(&ctx); }
+        self.bins.keep_up(&ctx, self.tab == Tab::Bins);
+        self.cans.keep_up(&ctx, self.tab == Tab::Canisters);
     }
     fn on_exit(&mut self) {
         self.keep();
-        self.bins.keep(self.on_bins);
+        self.bins.keep(self.tab == Tab::Bins);
+        self.cans.keep(self.tab == Tab::Canisters);
     }
+}
+pub fn ask_image(frame: &eframe::Frame) -> rfd::FileDialog {
+    rfd::FileDialog::new().set_parent(frame).set_title("Choose an image").add_filter("Images", &["svg", "png", "jpg", "jpeg", "webp", "gif", "bmp"])
+}
+/// The logo's file, its outline and how it is traced. True when a file is to be chosen.
+pub fn logo_picker(ui: &mut Ui, logo: &mut Option<LogoPick>, error: &mut String, shape: &[[[f32; 2]; 3]]) -> bool {
+    let on = logo.clone();
+    let mut choose = false;
+    ui.horizontal(|ui| {
+        if on.is_some() {
+            let (rect, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
+            ui.painter().rect(rect, 7.0, Color32::WHITE, Stroke::new(1.0, LINE), StrokeKind::Inside);
+            // The outline as it will be printed, shrunk to fit.
+            let pts = || shape.iter().flatten();
+            let half = pts().flat_map(|p| p.iter().copied()).fold(0.01f32, |a, x| a.max(x.abs()));
+            let mut m = egui::Mesh::default();
+            for p in pts() { m.colored_vertex(rect.center() + vec2(p[0], -p[1]) * (17.0 / half), INK); }
+            m.indices = (0..m.vertices.len() as u32).collect();
+            ui.painter().add(m);
+        }
+        ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+            if on.is_some() && ui.add(quiet("Remove")).clicked() { *logo = None; error.clear(); }
+            choose = ui.button(if on.is_some() { "Replace…" } else { "Choose image…" }).clicked();
+            let name = on.as_ref().map_or("No image", |l| &l.name);
+            ui.with_layout(Flow::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(name).truncate()));
+        });
+    });
+    note(ui, match &on {
+        None => "SVG works best. PNG and JPG are traced to an outline: dark parts, or the opaque parts of a transparent PNG, become the logo.",
+        Some(l) if l.traced => "Traced from a picture. Adjust the threshold until the preview looks right.",
+        Some(_) => "Vector artwork, used as drawn. Text must be turned into paths first.",
+    }, MUTED);
+    if !error.is_empty() { note(ui, error.clone(), DANGER); }
+    if let Some(l) = logo.as_mut().filter(|l| l.traced) {
+        ui.horizontal(|ui| {
+            let t = note(ui, "Threshold", MUTED);
+            ui.spacing_mut().slider_width = ui.available_width();
+            ui.add(egui::Slider::new(&mut l.threshold, 0.05..=0.95).step_by(0.05).show_value(false)).labelled_by(t.id);
+            l.threshold = tidy(l.threshold, 2);
+        });
+        ui.checkbox(&mut l.invert, RichText::new("Invert (use the light parts instead)").size(12.5).color(MUTED));
+    }
+    choose
 }
 /// Draws the model, and turns it with the mouse.
 pub fn look_round(ui: &mut Ui, r: &egui::Response, rect: Rect, viewer: &mut Viewer) {

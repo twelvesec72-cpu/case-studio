@@ -1,7 +1,7 @@
 //! Drives the real window with no screen: clicks through every section, joins
 //! tray pockets, stores items, breaks a design, and saves every part.
 //! Pictures of each step go to target/shots.
-use case_studio::{app::App, params, settings::{Settings, SECTIONS}};
+use case_studio::{app::{App, Tab}, params, settings::{Settings, SECTIONS}};
 use eframe::egui::{self, accesskit::Role, pos2, vec2, Key};
 use egui_kittest::{kittest::Queryable, Harness};
 use std::path::PathBuf;
@@ -17,12 +17,12 @@ fn start(folder: Option<PathBuf>, size: [f32; 2]) -> H {
 fn settle(h: &mut H) {
     let t = Instant::now();
     h.run_steps(3);
-    while h.state().busy + h.state().bins.busy > 0 && t.elapsed() < Duration::from_secs(20) {
+    while h.state().busy + h.state().bins.busy + h.state().cans.busy > 0 && t.elapsed() < Duration::from_secs(20) {
         std::thread::sleep(Duration::from_millis(10));
         h.step();
     }
     h.run_steps(6);
-    assert_eq!(h.state().busy + h.state().bins.busy, 0, "still rendering");
+    assert_eq!(h.state().busy + h.state().bins.busy + h.state().cans.busy, 0, "still rendering");
 }
 fn until(h: &mut H, what: &str, ok: impl Fn(&App) -> bool) {
     let t = Instant::now();
@@ -283,9 +283,9 @@ fn bins_tab() {
     std::fs::create_dir_all(&out).unwrap();
     let mut h = start(Some(keep.clone()), [1440.0, 1100.0]);
     h.state_mut().save_to = Some(out.clone());
-    assert!(!h.state().on_bins, "opens on cases the first time");
+    assert!(h.state().tab == Tab::Cases, "opens on cases the first time");
     click(&mut h, Role::Tab, "Bins");
-    assert!(h.state().on_bins && !seen(&h, "Lid & closure") && !seen(&h, "Width"));
+    assert!(h.state().tab == Tab::Bins && !seen(&h, "Lid & closure") && !seen(&h, "Width"));
     shot(&mut h, "bins");
     for (id, name) in [("size", "Size"), ("shape", "Shape"), ("plate", "Nameplate"), ("soft", "TPU mat and feet"), ("style", "Style"), ("wall", "Wall mount"), ("fit", "Fit")] {
         section(&mut h, name);
@@ -336,7 +336,7 @@ fn bins_tab() {
     eframe::App::on_exit(h.state_mut());
     drop(h);
     let mut h = start(Some(keep.clone()), [1440.0, 920.0]);
-    assert!(h.state().on_bins && h.state().bins.b.wide == 3.0 && h.state().bins.stacked);
+    assert!(h.state().tab == Tab::Bins && h.state().bins.b.wide == 3.0 && h.state().bins.stacked);
     click(&mut h, Role::Tab, "Cases");
     assert!(seen(&h, "Lid & closure"));
     no_error(&h);
@@ -405,6 +405,14 @@ fn picture() {
     h.hover_at(pos2(1200.0, 700.0));
     h.run_steps(10);
     shot(&mut h, "readme-bins");
+    click(&mut h, Role::Tab, "Canisters");
+    h.state_mut().cans.c.lid_style = "fuel cap".into();
+    settle(&mut h);
+    section(&mut h, "Style");
+    h.state_mut().cans.viewer.fit();
+    h.hover_at(pos2(1200.0, 700.0));
+    h.run_steps(10);
+    shot(&mut h, "readme-canisters");
 }
 /// Pictures of the nameplate designs and the scoop.
 #[test]
@@ -471,7 +479,7 @@ fn bin_styles() {
     let names = ["Gaskets", "Lug Nuts", "Hose Clamps", "Spark Plugs", "Fuses", "Washers"];
     for (stacked, wide) in [(false, 2.0), (true, 3.0)] {
         let mut h = start(None, [1440.0, 1000.0]);
-        h.state_mut().on_bins = true;
+        h.state_mut().tab = Tab::Bins;
         for ((style, _, _), name) in case_studio::bins::STYLES.iter().zip(names) {
             let t = &mut h.state_mut().bins;
             (t.b.style, t.b.names, t.b.wide, t.stacked) = (style.to_string(), name.into(), wide, stacked);
@@ -482,6 +490,126 @@ fn bin_styles() {
             v.fit();
             h.run_steps(3);
             shot(&mut h, &format!("style-{}{}", style.replace(' ', "-"), if stacked { "-stack" } else { "" }));
+        }
+    }
+}
+const BOLT: &[u8] = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'><path fill-rule='evenodd' d='M50 0L25 43.3H-25L-50 0L-25 -43.3H25ZM24 0A24 24 0 1 0 -24 0A24 24 0 1 0 24 0Z'/></svg>";
+#[test]
+fn canisters_tab() {
+    let dir = std::env::temp_dir().join(format!("cs-cans-{}", std::process::id()));
+    let (keep, out) = (dir.join("settings"), dir.join("out"));
+    std::fs::create_dir_all(&out).unwrap();
+    let mut h = start(Some(keep.clone()), [1440.0, 1100.0]);
+    h.state_mut().save_to = Some(out.clone());
+    click(&mut h, Role::Tab, "Canisters");
+    assert!(h.state().tab == Tab::Canisters && !seen(&h, "Lid & closure") && !seen(&h, "Inside depth"));
+    assert_eq!(h.state().cans.error, None);
+    shot(&mut h, "canisters");
+    for (id, name) in [("style", "Style"), ("size", "Size"), ("texture", "Texture"), ("text", "Lid text"), ("logo", "Lid logo"), ("fit", "Thread")] {
+        section(&mut h, name);
+        shot(&mut h, &format!("canisters-{id}"));
+        section(&mut h, name);
+    }
+    // A lid from another style, and back.
+    h.state_mut().cans.c.lid_style = "fuel cap".into();
+    settle(&mut h);
+    section(&mut h, "Style");
+    assert!(seen(&h, "Big lugs, like an old filler cap.") && seen(&h, "Rolled hoops round it, like a 55-gallon drum."));
+    shot(&mut h, "canisters-mixed");
+    click(&mut h, Role::RadioButton, "Match the container");
+    assert_eq!(h.state().cans.c.lid(), "oil drum");
+    section(&mut h, "Style");
+    section(&mut h, "Lid text");
+    click(&mut h, Role::RadioButton, "Round the edge");
+    assert!(seen(&h, "Along the bottom"));
+    click(&mut h, Role::RadioButton, "Two-colour");
+    h.state_mut().cans.c.words = "A name much too long to go round the edge of a lid as small as this one is".into();
+    settle(&mut h);
+    assert!(seen(&h, "Made smaller to fit the lid."));
+    h.state_mut().cans.c.words = "Nuts & Bolts".into();
+    // A picture dropped on this tab becomes this tab's logo, not the case's.
+    let file = dir.join("nut.svg");
+    std::fs::write(&file, BOLT).unwrap();
+    h.state_mut().cans.use_logo(file);
+    until(&mut h, "the logo", |a| a.cans.logo.is_some());
+    assert!(h.state().s.logo.is_none() && seen(&h, "nut.svg"));
+    shot(&mut h, "canisters-marked");
+    for (i, n) in ["Body", "Lid", "Inlay", "Thread test", "All parts (.zip)"].iter().enumerate() {
+        h.state_mut().cans.status.clear();
+        click(&mut h, Role::Button, n);
+        until(&mut h, n, |a| a.cans.status.starts_with("Saved"));
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), i + 1);
+    }
+    let names = |f: &str| {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(out.join(f)).unwrap()).unwrap();
+        let mut v: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(names("canister_50x45.zip"), ["README.txt", "body.stl", "inlay.stl", "lid.stl"]);
+    assert_eq!(names("canister_thread_test.zip"), ["README.txt", "test_lid.stl", "test_neck.stl"]);
+    // What cannot work says so in words.
+    h.state_mut().cans.c.depth = 15.0;
+    settle(&mut h);
+    assert!(h.state().cans.error.as_ref().unwrap().contains("“Inside depth”"));
+    h.state_mut().cans.c.depth = 60.0;
+    click(&mut h, Role::CheckBox, "Lid off");
+    assert_eq!(h.state().cans.error, None);
+    shot(&mut h, "canisters-shut");
+    // All of it comes back next time, logo too; Reset touches only this tab.
+    eframe::App::on_exit(h.state_mut());
+    drop(h);
+    let mut h = start(Some(keep.clone()), [1440.0, 920.0]);
+    let c = &h.state().cans;
+    assert!(h.state().tab == Tab::Canisters && c.c.depth == 60.0 && !c.lifted && c.logo.as_ref().unwrap().name == "nut.svg");
+    h.state_mut().s.set("Inner_width", 150.0);
+    click(&mut h, Role::Button, "Reset all");
+    assert!(h.state().cans.logo.is_none() && h.state().cans.c.depth == 45.0 && h.state().s.num("Inner_width") == 150.0);
+    click(&mut h, Role::Tab, "Cases");
+    assert!(seen(&h, "Lid & closure"));
+    drop(h);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+/// Pictures of every canister style.
+#[test]
+#[ignore]
+fn canister_styles() {
+    let mut h = start(None, [1440.0, 1000.0]);
+    h.state_mut().tab = Tab::Canisters;
+    let looks = [("tread plate", "Screws", "", "centre"), ("diamond", "Lug Nuts", "M12 x 1.5", "edge"), ("honeycomb", "Fuses", "", "centre"), ("ribs", "O-Rings", "Assorted", "edge"), ("chevron", "Bulbs", "", "centre"), ("topographic", "Bits & Bobs", "", "edge")];
+    for ((style, _, _), (texture, a, b, place)) in case_studio::canister::STYLES.iter().zip(looks) {
+        for lifted in [true, false] {
+            let t = &mut h.state_mut().cans;
+            (t.c.style, t.c.texture, t.c.words, t.c.words2, t.c.place, t.lifted) = (style.to_string(), texture.into(), a.into(), b.into(), place.into(), lifted);
+            t.logo = (place == "edge").then(|| case_studio::settings::LogoPick::new("nut.svg", BOLT.to_vec()).unwrap());
+            settle(&mut h);
+            assert_eq!(h.state().cans.error, None);
+            let v = &mut h.state_mut().cans.viewer;
+            (v.theta, v.phi) = (282f32.to_radians(), if lifted { 18f32 } else { 42.0 }.to_radians());
+            v.fit();
+            h.run_steps(3);
+            let s = h.state().cans.status.clone();
+            println!("{style} {lifted} {s}");
+            shot(&mut h, &format!("canister-{}{}", style.replace(' ', "-"), if lifted { "" } else { "-shut" }));
+        }
+    }
+}
+/// Every lid on every container.
+#[test]
+#[ignore]
+fn canister_mix() {
+    let mut h = start(None, [900.0, 700.0]);
+    h.state_mut().tab = Tab::Canisters;
+    for (i, body) in case_studio::canister::STYLES.iter().enumerate() {
+        for (j, lid) in case_studio::canister::STYLES.iter().enumerate() {
+            let t = &mut h.state_mut().cans;
+            (t.c.style, t.c.lid_style, t.lifted, t.c.words) = (body.0.into(), lid.0.into(), false, "Screws".into());
+            settle(&mut h);
+            let v = &mut h.state_mut().cans.viewer;
+            (v.theta, v.phi) = (282f32.to_radians(), 24f32.to_radians());
+            v.fit();
+            h.run_steps(3);
+            shot(&mut h, &format!("mix-{i}{j}"));
         }
     }
 }

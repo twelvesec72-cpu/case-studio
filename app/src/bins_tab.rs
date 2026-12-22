@@ -29,14 +29,15 @@ fn paint(style: &str) -> [f32; 3] {
         _ => [0.50, 0.58, 0.36],
     }
 }
-struct Mesh { data: Vec<[f32; 6]>, min: [f32; 3], max: [f32; 3], colour: [f32; 3] }
+/// A part to show, in one colour.
+pub(crate) struct Mesh { pub data: Vec<[f32; 6]>, pub min: [f32; 3], pub max: [f32; 3], pub colour: [f32; 3] }
 struct Preview { meshes: Vec<Mesh>, size: [f64; 3], shrunk: Vec<String>, took: Duration }
 enum Done { Preview(usize, Result<Preview, String>), Saved(Result<Option<PathBuf>, String>) }
 
 fn guard<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| Err("Something went wrong making this bin. Change a setting and try again.".into()))
 }
-fn mesh(m: &M, colour: [f32; 3]) -> Mesh {
+pub(crate) fn mesh(m: &M, colour: [f32; 3]) -> Mesh {
     let mut out = Mesh { data: vec![], min: [f32::MAX; 3], max: [f32::MIN; 3], colour };
     for t in &stl::tris(m).0 {
         let n = stl::Tris::normal(t);
@@ -72,6 +73,22 @@ fn preview(b: &Bin, stacked: bool) -> Result<Preview, String> {
         all.into_iter().map(|j| j.join().map_err(|_| "Something went wrong making this bin.".to_string())?).collect::<Result<Vec<_>, String>>()
     })?;
     Ok(Preview { meshes: meshes.into_iter().flatten().filter(|m| !m.data.is_empty()).collect(), size: b.size(), shrunk: b.shrunk(), took: t.elapsed() })
+}
+
+/// A number with its slider.
+pub(crate) fn slide(ui: &mut Ui, title: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, step: f64, unit: &str, hint: &str) {
+    ui.add_space(6.0);
+    let l = ui.label(RichText::new(title).font(bold(13.5)));
+    let digits = if step >= 1.0 { 0 } else if step >= 0.1 { 1 } else { 2 };
+    let mut x = *v;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().slider_width = ui.available_width() - 100.0;
+        ui.add(egui::Slider::new(&mut x, range.clone()).step_by(step).show_value(false)).labelled_by(l.id);
+        let n = egui::DragValue::new(&mut x).speed(step * 0.25).range(range).fixed_decimals(digits).update_while_editing(false).suffix(unit);
+        ui.add_sized([88.0, 28.0], n).labelled_by(l.id);
+    });
+    *v = format!("{x:.digits$}").parse().unwrap_or(x);
+    if !hint.is_empty() { note(ui, hint, MUTED); }
 }
 
 pub struct BinsTab {
@@ -172,27 +189,15 @@ impl BinsTab {
 
     // ---------------------------------------------------------- options ---
     fn number(&mut self, ui: &mut Ui, title: &str, name: &'static str, step: f64, unit: &str, hint: &str) {
-        ui.add_space(6.0);
-        let l = ui.label(RichText::new(title).font(bold(13.5)));
-        let range = Bin::range(name);
-        let digits = if step >= 1.0 { 0 } else if step >= 0.1 { 1 } else { 2 };
         let v = match name {
             "wide" => &mut self.b.wide, "deep" => &mut self.b.deep, "height" => &mut self.b.height, "front_height" => &mut self.b.front_height,
             "wall" => &mut self.b.wall, "pattern_size" => &mut self.b.pattern_size, "plate_height" => &mut self.b.plate_height, "letters" => &mut self.b.letters,
             "mat_thick" => &mut self.b.mat_thick, "stack_gap" => &mut self.b.stack_gap, "plate_gap" => &mut self.b.plate_gap, "rail" => &mut self.b.rail, "scoop_size" => &mut self.b.scoop_size, "screw" => &mut self.b.screw, _ => &mut self.b.mat_gap,
         };
-        let mut x = *v;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().slider_width = ui.available_width() - 100.0;
-            ui.add(egui::Slider::new(&mut x, range.clone()).step_by(step).show_value(false)).labelled_by(l.id);
-            let n = egui::DragValue::new(&mut x).speed(step * 0.25).range(range).fixed_decimals(digits).update_while_editing(false).suffix(unit);
-            ui.add_sized([88.0, 28.0], n).labelled_by(l.id);
-        });
-        *v = format!("{x:.digits$}").parse().unwrap_or(x);
-        if !hint.is_empty() { note(ui, hint, MUTED); }
+        slide(ui, title, v, Bin::range(name), step, unit, hint);
     }
-    fn title(ui: &mut Ui, text: &str) { ui.add_space(6.0); ui.label(RichText::new(text).font(bold(13.5))); }
-    fn toggle(ui: &mut Ui, text: &str, hint: &str, on: &mut bool) {
+    pub(crate) fn title(ui: &mut Ui, text: &str) { ui.add_space(6.0); ui.label(RichText::new(text).font(bold(13.5))); }
+    pub(crate) fn toggle(ui: &mut Ui, text: &str, hint: &str, on: &mut bool) {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.label(RichText::new(text).font(bold(13.5)));

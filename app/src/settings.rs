@@ -277,27 +277,14 @@ impl Settings {
     // ----------------------------------------------------------- saving ---
     pub fn save(&self, folder: &std::path::Path) -> std::io::Result<()> {
         std::fs::create_dir_all(folder)?;
-        let logo = match &self.logo {
-            Some(l) => {
-                let file = format!("logo-{:016x}", hash(&l.data));
-                if !folder.join(&file).exists() { std::fs::write(folder.join(&file), l.data.as_slice())?; }
-                json!({"name": l.name, "file": file, "threshold": l.threshold, "invert": l.invert})
-            }
-            None => Value::Null,
-        };
+        let logo = keep_logo(self.logo.as_ref(), folder, "logo-")?;
         let all = json!({"values": self.vals, "dividers_on": self.dividers_on, "gap": self.gap, "open": self.open, "logo": logo,
             "items": self.items.iter().map(|i| json!([i.id, i.n, if i.up { "up" } else { "flat" }])).collect::<Vec<_>>()});
         // Written beside it first, so a crash cannot leave half a file.
         let tmp = folder.join("settings.tmp");
         std::fs::write(&tmp, serde_json::to_string_pretty(&all)?)?;
         std::fs::rename(tmp, folder.join("settings.json"))?;
-        // Logos no longer in use.
-        let keep = logo["file"].as_str().unwrap_or("");
-        for f in std::fs::read_dir(folder)?.flatten() {
-            let n = f.file_name().to_string_lossy().into_owned();
-            if n.starts_with("logo-") && n != keep { let _ = std::fs::remove_file(f.path()); }
-        }
-        Ok(())
+        drop_logos(&logo, folder, "logo-")
     }
     /// What was saved; anything missing or not valid keeps its starting value.
     pub fn load(folder: &std::path::Path) -> Self {
@@ -328,21 +315,35 @@ impl Settings {
                 if items::thing(id).is_some() && (1..=99).contains(&n) { s.items.push(Item { id: id.into(), n: n as usize, up: way == "up" }); }
             }
         }
-        let l = &j["logo"];
-        if let (Some(name), Some(file)) = (l["name"].as_str(), l["file"].as_str().filter(|f| f.starts_with("logo-") && !f.contains(['/', '\\', '.']))) {
-            if let Ok(data) = std::fs::read(folder.join(file)) {
-                if let Ok(mut pick) = LogoPick::new(name, data) {
-                    pick.threshold = l["threshold"].as_f64().unwrap_or(0.5).clamp(0.05, 0.95);
-                    pick.invert = l["invert"] == true;
-                    s.logo = Some(pick);
-                }
-            }
-        }
+        s.logo = find_logo(&j["logo"], folder, "logo-");
         s
     }
     pub fn p(&self) -> P {
         P::new(&self.vals)
     }
+}
+/// Puts a logo's file in the folder; what to write in the settings to find it again.
+pub fn keep_logo(l: Option<&LogoPick>, folder: &std::path::Path, start: &str) -> std::io::Result<Value> {
+    let Some(l) = l else { return Ok(Value::Null) };
+    let file = format!("{start}{:016x}", hash(&l.data));
+    if !folder.join(&file).exists() { std::fs::write(folder.join(&file), l.data.as_slice())?; }
+    Ok(json!({"name": l.name, "file": file, "threshold": l.threshold, "invert": l.invert}))
+}
+/// Removes logo files that are no longer in use.
+pub fn drop_logos(logo: &Value, folder: &std::path::Path, start: &str) -> std::io::Result<()> {
+    let keep = logo["file"].as_str().unwrap_or("");
+    for f in std::fs::read_dir(folder)?.flatten() {
+        let n = f.file_name().to_string_lossy().into_owned();
+        if n.starts_with(start) && n != keep { let _ = std::fs::remove_file(f.path()); }
+    }
+    Ok(())
+}
+pub fn find_logo(l: &Value, folder: &std::path::Path, start: &str) -> Option<LogoPick> {
+    let file = l["file"].as_str().filter(|f| f.starts_with(start) && !f.contains(['/', '\\', '.']))?;
+    let mut pick = LogoPick::new(l["name"].as_str()?, std::fs::read(folder.join(file)).ok()?).ok()?;
+    pick.threshold = l["threshold"].as_f64().unwrap_or(0.5).clamp(0.05, 0.95);
+    pick.invert = l["invert"] == true;
+    Some(pick)
 }
 impl LogoPick {
     pub fn new(name: &str, data: Vec<u8>) -> Result<Self, String> {
