@@ -60,6 +60,8 @@
 
   .ctl { padding: 9px 0; transition: opacity 0.15s; }
   .ctl.off { opacity: 0.42; }
+  .ctl.sub { position: relative; }
+  .ctl.sub::before { content: ""; position: absolute; left: -8px; top: 0; bottom: 0; width: 2px; background: var(--line); }
   .ctl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .ctl-label { font-weight: 560; font-size: 13.5px; }
   .ctl-hint { margin-top: 1px; color: var(--muted); font-size: 12px; }
@@ -180,6 +182,18 @@
   }
   .pocket-row .del:hover { background: #f1eeea; color: var(--danger); }
   .add { margin-top: 4px; }
+  .item-pick { width: 100%; margin-top: 6px; }
+  .item-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 48px 104px 20px; gap: 6px; align-items: center;
+    margin-top: 6px; font-size: 13px;
+  }
+  .item-row.pocket-row { margin-bottom: 0; }
+  .item-row .short { grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
+  .item-fit { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .item-fit span { flex: 1; }
+  .item-fit .add { white-space: nowrap; margin-top: 0; }
+  .item-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 13px; }
+  .item-foot label { display: flex; align-items: center; gap: 8px; }
 
   .tray-edge { text-align: center; color: var(--muted); font-size: 11px; line-height: 1.6; }
   .tray-grid {
@@ -381,14 +395,17 @@ const SECTIONS = [
     more: ["Logo_depth", "Logo_margin"] },
   { id: "inside", title: "Inside", open: false,
     main: ["Include_tray", "Tray_columns", "Tray_rows", "Tray_merges",
-           "Dividers_x", "Dividers_y", "Include_insert", "Pockets"],
+           "Dividers_on", "Dividers_x", "Dividers_y", "Include_insert", "Items", "Pockets"],
     more: ["Divider_thickness", "Divider_height", "Insert_height", "Insert_clearance",
            "Insert_finger_notches", "Tray_wall", "Tray_floor"] },
   { id: "hardware", title: "Hardware fit", open: false, main: [], group: "Hardware", more: [] },
   { id: "quality", title: "Quality", open: false, main: [], group: "Output", more: [] },
 ];
+// Options that belong to the switch above them: marked with a line down the side.
+const SUB = new Set(["Tray_columns", "Tray_rows", "Tray_merges", "Dividers_x", "Dividers_y", "Items", "Pockets"]);
 // Captions that describe only the option chosen, not every option at once.
 const HINTS = {
+  Dividers_on: () => "Fixed walls, printed as part of the base.",
   Include_tray: v => v.Include_tray
     ? "Drops into the base and lifts out by its walls. Built-in dividers and the insert are off while it is on."
     : "A thin-walled tray that lifts out, with pockets you can join into bigger ones.",
@@ -451,14 +468,14 @@ const SUMMARY = {
   texture: v => v.Texture === "none" ? "None" : cap(v.Texture),
   text: v => TEXT(v) ? `“${v.Lid_text.trim()}” · ${v.Text_face} · ${v.Text_style}` : "None",
   logo: v => v.Logo ? `${v.Logo.name} · ${v.Logo_style}` : "None",
-  inside: v => v.Include_tray ? `lift-out tray, ${trayPockets(v).length} pockets` : [v.Dividers_x + v.Dividers_y ? `${v.Dividers_x + v.Dividers_y} dividers` : "",
-                v.Include_insert ? `insert, ${(v.Pockets || []).length} pockets` : ""]
+  inside: v => v.Include_tray ? `lift-out tray, ${trayPockets(v).length} pockets` : [DIVIDERS(v) && v.Dividers_x + v.Dividers_y ? `${v.Dividers_x + v.Dividers_y} dividers` : "",
+                v.Include_insert ? `insert, ${v.Pockets.length + itemLayout(v).units} pockets` : ""]
                  .filter(Boolean).join(" · ") || "Empty",
   quality: v => v.Resolution != null ? `${v.Resolution} segments per circle` : "",
 };
 const LABELS = {
   Inner_width: "Inside width", Inner_depth: "Inside depth", Inner_height: "Inside height",
-  Pattern_size: "Pattern size", Dividers_x: "Dividers across the width",
+  Pattern_size: "Pattern size", Dividers_on: "Built-in dividers", Dividers_x: "Dividers across the width",
   Dividers_y: "Dividers across the depth", Include_insert: "Insert with pockets",
   Include_tray: "Lift-out divider tray", Tray_columns: "Columns", Tray_rows: "Rows",
   Tray_wall: "Tray wall thickness", Tray_floor: "Tray floor thickness", Insert_clearance: "Gap to the base wall",
@@ -485,18 +502,19 @@ const INLAY = v => (TOP_TEXT(v) && v.Text_style === "inlay") || (LOGO(v) && v.Lo
 const BASE_INLAY = v => TEXT(v) && !TOP_TEXT(v) && v.Text_style === "inlay";
 const TRAY = v => !!v.Include_tray;
 const INSERT = v => v.Include_insert && !TRAY(v);
+const DIVIDERS = v => !!v.Dividers_on && !TRAY(v);
 const DEPENDS = {
   Tray_columns: TRAY, Tray_rows: TRAY, Tray_merges: TRAY, Tray_wall: TRAY, Tray_floor: TRAY,
-  Dividers_x: v => !TRAY(v), Dividers_y: v => !TRAY(v), Include_insert: v => !TRAY(v),
+  Dividers_on: v => !TRAY(v), Dividers_x: DIVIDERS, Dividers_y: DIVIDERS, Include_insert: v => !TRAY(v),
   Pattern_size: HONEY, Pattern_gap: HONEY, Pattern_depth: HONEY, Pattern_bevel: BEVEL, Pattern_seed: SEEDED,
   Tire_tread: v => v.Texture === "tire tracks",
   Texture_ends: HONEY, Texture_front: HONEY, Texture_back: HONEY, Texture_lid_top: HONEY,
   Texture_margin: HONEY,
   Groove_pitch: v => v.Texture === "grooves", Groove_depth: v => v.Texture === "grooves",
-  Divider_thickness: v => !TRAY(v) && v.Dividers_x + v.Dividers_y > 0,
-  Divider_height: v => !TRAY(v) && v.Dividers_x + v.Dividers_y > 0,
+  Divider_thickness: v => DIVIDERS(v) && v.Dividers_x + v.Dividers_y > 0,
+  Divider_height: v => DIVIDERS(v) && v.Dividers_x + v.Dividers_y > 0,
   Insert_height: INSERT, Insert_clearance: v => INSERT(v) || TRAY(v),
-  Insert_finger_notches: INSERT, Pockets: INSERT,
+  Insert_finger_notches: INSERT, Items: INSERT, Pockets: INSERT,
   Printed_pins: v => !PRESS(v), Pin_clearance: v => !PRESS(v) && v.Printed_pins,
   Include_latch: v => !PRESS(v), Hinge_count: v => !PRESS(v),
   Hinge_screw_length: v => !PRESS(v), Knuckle_rounding: v => !PRESS(v),
@@ -539,6 +557,10 @@ const decimals = step => { const s = String(step); return s.includes(".") ? s.sp
 /* ===================================================================== */
 function changed(name, v, opts = {}) {
   values[name] = v;
+  if (name === "Dividers_on" && v && !(values.Dividers_x + values.Dividers_y)) {   // start with something to see
+    values.Dividers_x = 2;
+    controls.Dividers_x.set(2);
+  }
   if (name === "Include_tray" && v && viewer.open < 45) {   // open the lid to show it
     viewer.open = 105;
     $("#open").value = 105;
@@ -737,12 +759,433 @@ function makeLogo() {
   return row;
 }
 
+/* ===================================================================== */
+/* Items: ready-made pockets for common things, laid out automatically   */
+/* ===================================================================== */
+/* Sizes in mm. cell: diameter, length. coin: diameter, thickness.
+   card: width, height, thickness, as it stands in a slot. */
+const ITEM_GROUPS = [
+  ["Batteries", "cell", [
+    ["aaaa", "AAAA battery", 8.3, 42.5], ["aaa", "AAA battery", 10.5, 44.5], ["aa", "AA battery", 14.5, 50.5],
+    ["c", "C battery", 26.2, 50], ["d", "D battery", 34.2, 61.5], ["9v", "9V battery", 26.5, 48.5, 17.5],
+    ["cr123a", "CR123A", 17, 34.5], ["cr2", "CR2", 15.6, 27], ["a23", "A23 (12V)", 10.3, 28.5], ["a27", "A27 (12V)", 8, 28.2]]],
+  ["Rechargeable cells", "cell", [
+    ["14500", "14500", 14, 50], ["16340", "16340", 16, 34], ["18350", "18350", 18, 35],
+    ["18650", "18650", 18, 65], ["21700", "21700", 21, 70], ["26650", "26650", 26, 65]]],
+  ["Coin cells", "coin", [
+    ["lr41", "LR41", 7.9, 3.6], ["lr44", "LR44", 11.6, 5.4], ["sr626", "SR626", 6.8, 2.6],
+    ["cr1616", "CR1616", 16, 1.6], ["cr1620", "CR1620", 16, 2], ["cr2016", "CR2016", 20, 1.6],
+    ["cr2025", "CR2025", 20, 2.5], ["cr2032", "CR2032", 20, 3.2], ["cr2450", "CR2450", 24.5, 5]]],
+  ["Memory cards", "card", [
+    ["sd", "SD card", 24, 32, 2.1], ["microsd", "microSD card", 11, 15, 1], ["minisd", "miniSD card", 20, 21.5, 1.4],
+    ["cf1", "CompactFlash Type I", 43, 36, 3.3], ["cf2", "CompactFlash Type II", 43, 36, 5.5],
+    ["cfea", "CFexpress Type A", 20, 28, 2.8], ["cfeb", "CFexpress Type B / XQD", 29.8, 38.5, 3.8],
+    ["ms", "Memory Stick", 21.5, 50, 2.8], ["msduo", "Memory Stick Duo", 20, 31, 1.6]]],
+  ["Handheld games", "card", [
+    ["switch", "Switch / Switch 2 game", 21, 31, 3], ["ds", "DS game", 33, 35, 3.8], ["3ds", "3DS game", 35, 35, 3.8],
+    ["gb", "Game Boy / Color game", 57, 65.5, 9], ["gba", "Game Boy Advance game", 57, 35, 7.5]]],
+];
+const ITEM = Object.create(null);
+for (const [, kind, list] of ITEM_GROUPS)
+  for (const [id, name, a, b, t] of list) ITEM[id] = { id, name, kind: t ? "card" : kind, a, b, t };
+const LAY_WORDS = { cell: ["Standing", "Lying"], coin: ["On edge", "Flat"], card: ["Upright", "Flat"] };
+const ITEM_FLOOR = 1.2, ITEM_WALL = 1.6;   // least plastic under and between pockets
+const MAX_POCKETS = 200;                   // the server's limit
+const round2 = x => Math.round(x * 100) / 100;
+
+// The insert and the room above it, as the .scad works them out.
+function insertSpace(v) {
+  const room = v.Inner_height - (v.Lid_height - v.Lid_top_thickness) - v.Lip_height - 0.5;
+  const ih = v.Insert_height > 0 ? Math.min(v.Insert_height, room) : room;
+  return { ih, above: v.Inner_height - 0.5 - ih, line: v.Inner_height - (v.Lid_height - v.Lid_top_thickness) - ih };
+}
+
+/* One item's pocket: footprint w x d and the cuts in it. Every item stands
+   proud of the insert so it can be gripped, or gets a scoop beside it. */
+function itemShape(it, lay, v) {
+  const { a, b, t, kind } = it, g = v.Item_gap, { ih, above } = insertSpace(v), most = ih - ITEM_FLOOR;
+  let w, d, tall, want, circle = false, scoop = 0, extra = 0;
+  if (lay === "up") {
+    tall = kind === "coin" ? a : b;
+    want = tall * (kind === "coin" ? 0.6 : 2 / 3);
+    circle = kind === "cell";
+    w = a + 2 * g;
+    d = kind === "cell" ? w : (kind === "coin" ? b : t) + 2 * g;
+    if (!circle) extra = 1;   // room for a fingertip between slots
+  } else {
+    tall = kind === "cell" ? a : kind === "coin" ? b : t;
+    circle = kind === "coin";
+    w = (kind === "coin" ? a : b) + 2 * g;
+    d = circle ? w : a + 2 * g;
+    const thin = kind !== "cell" && tall < 6;
+    want = thin ? tall + 0.3 : tall * 0.6;
+    if (thin) scoop = Math.min(16, 0.7 * w);
+  }
+  // Sink it further where it would otherwise hit the lid.
+  const cut = Math.min(Math.max(want, tall - above), most);
+  const ok = cut >= Math.min(want, tall / 3) && tall - cut <= above + 1e-6;
+  const r = Math.min(1, Math.min(w, d) / 4);
+  // Offsets are from the footprint's centre; the scoop bites into the front edge.
+  // It sits a hair inside it: centred on the edge, its corners all but meet the
+  // pocket's and leave slivers in the STL.
+  const depth = d + scoop / 2;
+  const cuts = [[circle ? "circle" : "rect", 0, scoop / 4, w, d, cut, r]];
+  if (scoop) cuts.push(["circle", 0, scoop / 4 - d / 2 + 0.033 * scoop, scoop, scoop, Math.min(cut + 1.5, most), 0]);
+  return { ok, w, d: depth, extra, cuts, proud: Math.max(0, tall - cut) };
+}
+// The inside height that would let it fit this way, or 0 if none would.
+function heightNeeded(it, lay, v) {
+  for (let h = Math.ceil(v.Inner_height); h <= 250; h++) if (itemShape(it, lay, { ...v, Inner_height: h }).ok) return h;
+  return 0;
+}
+
+const hits = (a, b) => a[0] < b[2] - 1e-6 && b[0] < a[2] - 1e-6 && a[1] < b[3] - 1e-6 && b[1] < a[3] - 1e-6;
+// Boxes are [x0, y0, x1, y1]. Cuts `box` out of the list of free rectangles.
+function carve(free, box) {
+  const next = [];
+  for (const f of free) {
+    if (!hits(f, box)) { next.push(f); continue; }
+    if (box[0] > f[0]) next.push([f[0], f[1], box[0], f[3]]);
+    if (box[2] < f[2]) next.push([box[2], f[1], f[2], f[3]]);
+    if (box[1] > f[1]) next.push([f[0], f[1], f[2], box[1]]);
+    if (box[3] < f[3]) next.push([f[0], box[3], f[2], f[3]]);
+  }
+  return next.filter((f, i) => !next.some((o, j) => j !== i && o[0] <= f[0] && o[1] <= f[1] && o[2] >= f[2] && o[3] >= f[3]
+    && (j < i || o.some((x, k) => x !== f[k]))));
+}
+
+let layoutCache = { key: "", out: null };
+function itemLayout(v) {
+  const key = JSON.stringify([v.Items, v.Item_gap, v.Pockets, v.Inner_width, v.Inner_depth, v.Inner_height, v.Lid_height,
+    v.Lid_top_thickness, v.Lip_height, v.Lip_thickness, v.Rim_gap, v.Wall, v.Corner_radius, v.Insert_height,
+    v.Insert_clearance, v.Insert_finger_notches, v.Lid_style]);
+  if (layoutCache.key !== key) layoutCache = { key, out: layItems(v) };
+  return layoutCache.out;
+}
+// With `test` set, only says whether every item finds a place.
+function layItems(v, test) {
+  const half = ITEM_WALL / 2, W = v.Inner_width / 2, D = v.Inner_depth / 2, { line } = insertSpace(v);
+  // Clear of the insert's own edge and rounded corners, and of the lid's lip.
+  const edge = v.Insert_clearance + ITEM_WALL, r = Math.max(0, v.Corner_radius - v.Wall - v.Insert_clearance);
+  const corner = v.Insert_clearance + r - Math.max(0, r - ITEM_WALL) / Math.SQRT2;
+  const inset = Math.max(edge, corner, v.Rim_gap + v.Lip_thickness + 0.6);
+  const area = [-W + inset - half, -D + inset - half, W - inset + half, D - inset + half];
+  const blocks = v.Pockets.map(([shape, x, y, w, d]) => {
+    const a = w / 2 + half, b = (shape === "circle" ? w : d) / 2 + half;
+    return [x - a, y - b, x + a, y + b];
+  });
+  if (v.Insert_finger_notches) for (const s of [-1, 1]) blocks.push([s * W - 9 - half, -9 - half, s * W + 9 + half, 9 + half]);
+  const start = area[2] > area[0] && area[3] > area[1] ? blocks.reduce(carve, [area]) : [];
+
+  const jobs = v.Items.map((it, i) => {
+    const s = itemShape(ITEM[it.id], it.lay, v);
+    // A hinged lid's front lip swings inwards as it comes down past a tall item.
+    const over = Math.max(0, s.proud - line), swing = v.Lid_style === "press-fit" ? 0 : over * over / (2 * v.Inner_depth);
+    return { i, n: s.ok ? it.n : 0, s, front: area[1] + swing };
+  });
+  const attempt = (order, turns) => {
+    let free = start, left = MAX_POCKETS - v.Pockets.length;
+    const placed = [];
+    for (const job of order) {
+      const run = (free, turn, n, room) => {
+        const { s } = job, w = (turn ? s.d + s.extra : s.w) + ITEM_WALL, d = (turn ? s.w : s.d + s.extra) + ITEM_WALL, out = [];
+        while (out.length < n && (out.length + 1) * s.cuts.length <= room) {
+          let best = null;   // furthest back, then furthest left
+          for (const f of free)
+            if (f[2] - f[0] >= w - 1e-6 && f[3] - Math.max(f[1], job.front) >= d - 1e-6
+                && (!best || f[3] > best[3] + 1e-6 || (f[3] > best[3] - 1e-6 && f[0] < best[0]))) best = f;
+          if (!best) break;
+          const box = [best[0], best[3] - d, best[0] + w, best[3]];
+          out.push({ job, turn, box });
+          free = carve(free, box);
+        }
+        return { out, free };
+      };
+      let pick = null;
+      const way = !!(turns >> job.i & 1);
+      for (const turn of [way, !way]) {   // each way round, then fill the gaps the other way
+        const a = run(free, turn, job.n, left), b = run(a.free, !turn, job.n - a.out.length, left - a.out.length * job.s.cuts.length);
+        const out = [...a.out, ...b.out];
+        if (!pick || out.length > pick.out.length) pick = { out, free: b.free };
+      }
+      placed.push(...pick.out);
+      left -= pick.out.length * job.s.cuts.length;
+      free = pick.free;
+    }
+    return placed;
+  };
+  // Try the items in the order given, then biggest and smallest first, each
+  // with every mix of directions, and keep the one that serves them all best.
+  const size = j => j.s.w * j.s.d, tally = placed => jobs.map(j => placed.filter(p => p.job.i === j.i).length);
+  const score = placed => tally(placed).reduce((sum, n) => sum + Math.log1p(n), 0);
+  const best = jobs => {
+    const wanted = jobs.reduce((n, j) => n + j.n, 0);
+    let top = [], most = -1;
+    for (const order of [jobs, [...jobs].sort((a, b) => size(b) - size(a)), [...jobs].sort((a, b) => size(a) - size(b))])
+      for (let turns = 0; turns < 2 ** Math.min(jobs.length, 4); turns++) {
+        const got = attempt(order, turns), sc = score(got);
+        if (sc > most + 1e-9) { top = got; most = sc; }
+        if (got.length === wanted) return got;
+      }
+    return top;
+  };
+  if (test) {
+    const total = jobs.reduce((n, j) => n + j.n, 0), room = (area[2] - area[0]) * (area[3] - area[1]);
+    if (jobs.some(j => !j.s.ok) || !start.length
+        || jobs.reduce((sum, j) => sum + j.n * (j.s.w + ITEM_WALL) * (j.s.d + j.s.extra + ITEM_WALL), 0) > room) return false;
+    return best(jobs).length === total;
+  }
+  let placed = best(jobs);
+  // Where some were left out, see if one more squeezes in without losing any.
+  const until = performance.now() + 60;
+  for (let again = jobs.length > 1; again;) {
+    again = false;
+    const have = tally(placed);
+    for (const short of jobs) {
+      if (have[short.i] >= short.n || performance.now() > until) continue;
+      const got = best(jobs.map(j => ({ ...j, n: have[j.i] + (j === short ? 1 : 0) })));
+      if (got.length > placed.length) { placed = got; again = true; break; }
+    }
+  }
+  // Centre the whole arrangement where nothing is in the way.
+  if (placed.length) {
+    const lim = k => placed.map(p => p.box[k]);
+    const dx = -(Math.min(...lim(0)) + Math.max(...lim(2))) / 2, dy = -(Math.min(...lim(1)) + Math.max(...lim(3))) / 2;
+    for (const [x, y] of [[dx, dy], [dx, 0], [0, dy]]) {
+      const moved = placed.map(p => [p.box[0] + x, p.box[1] + y, p.box[2] + x, p.box[3] + y]);
+      if (moved.every((b, i) => b[0] >= area[0] - 1e-6 && b[2] <= area[2] + 1e-6 && b[3] <= area[3] + 1e-6
+          && b[1] >= placed[i].job.front - 1e-6 && !blocks.some(o => hits(o, b)))) {
+        placed.forEach((p, i) => { p.box = moved[i]; });
+        break;
+      }
+    }
+  }
+  const counts = v.Items.map(() => 0), pockets = [];
+  for (const { job, turn, box } of placed) {
+    counts[job.i]++;
+    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    for (const [shape, x, y, w, d, cut, rad] of job.s.cuts) {
+      const at = turn ? [cx - y, cy + x] : [cx + x, cy + y];
+      pockets.push(shape === "circle" ? ["circle", round2(at[0]), round2(at[1]), round2(w), 0, round2(cut), 0]
+        : ["rect", round2(at[0]), round2(at[1]), round2(turn ? d : w), round2(turn ? w : d), round2(cut), round2(rad)]);
+    }
+  }
+  return { pockets, counts, units: placed.length };
+}
+
+/* The smallest case that holds every item: { Inner_width, Inner_depth,
+   Inner_height, Lid_height }, or null if none does. The limits repeat the ones
+   the .scad checks, so a fitted case always leaves room for hinge and latch. */
+function fitCase(v) {
+  const latch = LATCH(v), hinged = !PRESS(v), stub = v.Knuckle_radius + v.Swing_gap, web = v.Knuckle_radius * Math.SQRT2 + stub;
+  const shapes = u => v.Items.map(it => itemShape(ITEM[it.id], it.lay, u));
+
+  // Height first: it does not depend on the footprint. A lower lid leaves less
+  // empty space over the items, so try those too, but never raise it.
+  const lowest = Math.max(14, v.Lid_top_thickness + v.Rim_gap + v.Lip_thickness + 1, hinged ? web + v.Edge_chamfer + 0.5 : 0);
+  const base = Math.max(v.Floor_thickness + v.Lip_height + 2, hinged ? web + 1 : 0,
+    latch ? v.Latch_drop + 3.5 * Math.SQRT2 + stub + 1 : 0);
+  const tallEnough = u => {
+    const { ih } = insertSpace(u);
+    return u.Floor_thickness + u.Inner_height - (u.Lid_height - u.Lid_top_thickness) >= base
+      && shapes(u).every((s, i) => {
+        const it = ITEM[v.Items[i].id], tall = s.cuts[0][5] + s.proud;
+        return s.ok && (it.kind === "coin" || s.cuts[0][5] >= Math.min(tall / 2, ih));   // held by at least half
+      }) && v.Pockets.every(p => p[5] <= ih - ITEM_FLOOR);
+  };
+  let u = null;
+  for (let lid = v.Lid_height; lid === v.Lid_height || lid >= lowest; lid -= 0.5)
+    for (let h = 20; h <= (u ? u.Inner_height - 1 : 250); h++) {
+      const t = { ...v, Lid_height: lid, Inner_height: h };
+      if (tallEnough(t)) { u = t; break; }
+    }
+  if (!u) return null;
+
+  const hinge = v.Hinge_screw_length + v.Head_depth, bar = v.Latch_screw_length + v.Head_depth + 2;
+  const wideEnough = w => {
+    const wo = w + 2 * v.Wall, flat = wo - 2 * v.Corner_radius;
+    const nh = !hinged ? 0 : v.Hinge_count || (flat >= 2 * hinge + 40 ? 2 : 1);
+    const nl = !latch ? 0 : v.Latch_count || (wo >= 170 ? 2 : 1);
+    return flat >= Math.max(nh * hinge + (nh - 1) * 4, nl * bar, 1);
+  };
+  const reach = k => 2 * Math.max(0, ...v.Pockets.map(p =>
+    Math.abs(p[1 + k]) + (p[0] === "circle" || !k ? p[3] : p[4]) / 2 + v.Insert_clearance + ITEM_WALL));
+  const minW = Math.ceil(Math.max(30, reach(0))), minD = Math.ceil(Math.max(30, reach(1), 2 * v.Corner_radius - 2 * v.Wall + 1));
+  const fits = (w, d) => layItems({ ...u, Inner_width: w, Inner_depth: d }, true);
+  // Smallest outside footprint, hinge and latch included, leaning towards an
+  // ordinary box shape over a long thin one.
+  const cost = (w, d) => (w + 2 * v.Wall) * (d + 2 * v.Wall + (latch ? 4 : hinged ? 2 : 0) * v.Knuckle_radius)
+    * (1 + 0.15 * Math.abs(Math.log(w / (1.4 * d))));
+  const area = shapes(u).reduce((sum, s, i) => sum + v.Items[i].n * (s.w + ITEM_WALL) * (s.d + s.extra + ITEM_WALL), 0);
+  const guess = Math.sqrt(1.4 * area), widths = [];
+  for (let w = minW; w <= 300; w++) if (wideEnough(w)) widths.push(w);
+  widths.sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess));
+  let top = null, least = Infinity;
+  const until = performance.now() + 2500;
+  for (const w of widths) {
+    if (top && performance.now() > until) break;
+    const from = Math.max(minD, Math.floor(area / w));
+    let good = 0;
+    for (let d = 300; d >= from; d--) if (cost(w, d) < least) { good = d; break; }   // the deepest that would still win
+    if (!good || !fits(w, good)) continue;
+    let bad = from - 1;
+    while (good - bad > 1) {
+      const mid = (good + bad) >> 1;
+      if (cost(w, mid) < least && fits(w, mid)) good = mid; else bad = mid;
+    }
+    top = [w, good];
+    least = cost(w, good);
+  }
+  return top && { Inner_width: top[0], Inner_depth: top[1], Inner_height: u.Inner_height, Lid_height: u.Lid_height };
+}
+
+function makeItems() {
+  const row = el("div", "ctl"), head = el("div", "ctl-head"), wrap = el("div", "pockets");
+  const label = el("label", "ctl-label", "Common items");
+  label.htmlFor = "item-add";
+  head.append(label);
+  const pick = el("select", "item-pick"), list = el("div"), foot = el("div", "item-foot");
+  pick.id = "item-add";
+  const first = el("option", null, "Add an item…");
+  first.value = "";
+  pick.append(first);
+  for (const [group, , items] of ITEM_GROUPS) {
+    const og = el("optgroup");
+    og.label = group;
+    for (const [id, name] of items) { const o = el("option", null, name); o.value = id; og.append(o); }
+    pick.append(og);
+  }
+  const gapLabel = el("label", null, "Looseness"), gap = el("input");
+  gapLabel.title = "Gap on each side of an item, in mm. Raise it if they are tight.";
+  Object.assign(gap, { type: "number", step: "0.1", min: "0.1", max: "1.5" });
+  const gapBox = el("span", "pocket-row");
+  gapBox.style.cssText = "display:inline-block;width:48px;margin:0";
+  gapBox.append(gap);
+  gapLabel.append(gapBox, "mm");
+  const edit = el("button", "add", "Edit sizes");
+  edit.type = "button";
+  edit.title = "Turn these into ordinary pockets in the table below, to move or resize by hand";
+  foot.append(gapLabel, edit);
+  const fitBox = el("div", "item-fit"), fit = el("button", "add", "Fit case to items"), said = el("span"), undo = el("button", "add", "Undo");
+  fit.type = undo.type = "button";
+  fit.title = "Makes the case as small as it can be with all of these inside";
+  said.setAttribute("aria-live", "polite");
+  fitBox.append(fit, said, undo);
+  wrap.append(pick, list, fitBox, foot);
+  row.append(head, el("div", "ctl-hint", "Pick what you want to store. The pockets are sized and arranged for you."), wrap);
+
+  const update = items => changed("Items", items, { immediate: true });
+  const put = (i, patch) => update(values.Items.map((it, k) => k === i ? { ...it, ...patch } : it));
+  const SIZES = ["Inner_width", "Inner_depth", "Inner_height", "Lid_height"];
+  let fitted = null;   // { to, before } while the case is still as the button left it
+  const resize = to => {
+    Object.assign(values, to);
+    for (const n of SIZES) controls[n].set(values[n]);
+    changed("Lid_height", values.Lid_height, { immediate: true });
+  };
+  fit.addEventListener("click", () => {
+    const to = fitCase(values), before = Object.fromEntries(SIZES.map(n => [n, values[n]]));
+    if (!to) {
+      fitted = null;
+      draw();
+      said.textContent = values.Insert_height > 0 ? "No case size works. Try setting Insert height to 0." : "No case size holds all of these. Try fewer.";
+      return;
+    }
+    fitted = { to, before, items: JSON.stringify(values.Items) };
+    resize(to);
+  });
+  undo.addEventListener("click", () => { const { before } = fitted; fitted = null; resize(before); });
+  function draw() {
+    if (fitted && (SIZES.some(n => values[n] !== fitted.to[n]) || JSON.stringify(values.Items) !== fitted.items)) fitted = null;
+    fitBox.hidden = !values.Items.length;
+    undo.hidden = !fitted || SIZES.every(n => fitted.to[n] === fitted.before[n]);
+    said.textContent = !fitted ? "" : undo.hidden ? "Already the smallest fit."
+      : `Now ${fitted.to.Inner_width} × ${fitted.to.Inner_depth} × ${fitted.to.Inner_height} mm inside`
+        + (fitted.to.Lid_height !== fitted.before.Lid_height ? `, lid ${fitted.to.Lid_height} mm.` : ".");
+    const { counts } = itemLayout(values), focus = document.activeElement?.dataset?.item;
+    list.replaceChildren(...values.Items.map((it, i) => {
+      const item = ITEM[it.id], r = el("div", "pocket-row item-row"), words = LAY_WORDS[item.kind];
+      const n = el("input"), lay = el("select"), del = el("button", "del", "×");
+      Object.assign(n, { type: "number", min: "1", max: "99", step: "1", value: it.n });
+      n.dataset.item = `n${i}`;
+      n.setAttribute("aria-label", `${item.name}: how many`);
+      n.addEventListener("change", () => {
+        const x = Math.round(Number(n.value));
+        if (x >= 1) put(i, { n: Math.min(99, x) }); else n.value = it.n;
+      });
+      ["up", "flat"].forEach((k, j) => {
+        const o = el("option", null, words[j]);
+        o.value = k;
+        if (k !== it.lay && !itemShape(item, k, values).ok) {
+          const h = heightNeeded(item, k, values);
+          o.disabled = !h;
+          o.textContent += h ? ` (raises inside height to ${h} mm)` : " (too tall)";
+        }
+        lay.append(o);
+      });
+      lay.value = it.lay;
+      lay.dataset.item = `l${i}`;
+      lay.setAttribute("aria-label", `${item.name}: which way it sits`);
+      lay.addEventListener("change", () => {
+        const way = lay.value;
+        if (!itemShape(item, way, values).ok) {
+          const h = heightNeeded(item, way, values);
+          controls.Inner_height.set(h);
+          changed("Inner_height", h, { immediate: true });
+        }
+        put(i, { lay: way });
+      });
+      del.type = "button";
+      del.title = "Remove";
+      del.setAttribute("aria-label", `Remove ${item.name}`);
+      del.addEventListener("click", () => update(values.Items.filter((_, k) => k !== i)));
+      r.append(el("span", null, item.name), n, lay, del);
+      if (!itemShape(item, it.lay, values).ok) {
+        const h = heightNeeded(item, it.lay, values);
+        r.append(el("div", "short", h > values.Inner_height ? `Too tall for this case. It needs an inside height of ${h} mm.` : "This case is too shallow for it."));
+      } else if (counts[i] < it.n)
+        r.append(el("div", "short", counts[i] ? `Only ${counts[i]} of ${it.n} fit. The rest are left out.` : "No room left for these."));
+      return r;
+    }));
+    if (focus) list.querySelector(`[data-item="${focus}"]`)?.focus({ preventScroll: true });
+    foot.hidden = !values.Items.length;
+    gap.value = values.Item_gap;
+  }
+  pick.addEventListener("change", () => {
+    const item = ITEM[pick.value];
+    pick.value = "";
+    if (!item) return;
+    // The two starting pockets are only an example; clear them out of the way.
+    if (!values.Items.length && JSON.stringify(values.Pockets) === JSON.stringify(defaults.Pockets)) {
+      values.Pockets = [];
+      controls.Pockets.set();
+    }
+    const lay = itemShape(item, "up", values).ok || !itemShape(item, "flat", values).ok ? "up" : "flat";
+    const same = values.Items.findIndex(it => it.id === item.id && it.lay === lay);
+    if (same >= 0) put(same, { n: Math.min(99, values.Items[same].n + 1) });
+    else update([...values.Items, { id: item.id, n: 1, lay }]);
+  });
+  gap.addEventListener("change", () => {
+    const x = Number(gap.value);
+    if (x >= 0.1 && x <= 1.5) changed("Item_gap", x, { immediate: true }); else gap.value = values.Item_gap;
+  });
+  edit.addEventListener("click", () => {
+    values.Pockets = [...values.Pockets, ...itemLayout(values).pockets];
+    controls.Pockets.set();
+    update([]);
+  });
+  controls.Items = { row, set: draw };
+  row._inputs = [pick];
+  row._redraw = draw;
+  return row;
+}
+
 function makePockets() {
   const row = el("div", "ctl");
   const head = el("div", "ctl-head");
   head.append(el("span", "ctl-label", "Pockets"));
   row.append(head);
-  row.append(el("div", "ctl-hint", "Cut into the top of the insert. X and Y are measured from the centre of the case."));
+  row.append(el("div", "ctl-hint", "Your own pockets, cut into the top of the insert. X and Y are measured from the centre of the case."));
   const wrap = el("div", "pockets");
   const list = el("div");
   const add = el("button", "add", "+ Add pocket");
@@ -1008,9 +1451,12 @@ function makeTrayGrid() {
 
 function buildForm() {
   for (const p of meta.parameters) params[p.name] = p;
+  // The model has no switch for dividers, only their numbers. This one is the page's own.
+  params.Dividers_on = { name: "Dividers_on", type: "boolean" };
   const placed = new Set(["Preset"]);
   const put = (name, parent) => {
     if (placed.has(name)) return;
+    if (name === "Items") { parent.append(makeItems()); placed.add(name); return; }
     if (name === "Pockets") { parent.append(makePockets()); placed.add(name); return; }
     if (name === "Tray_merges") { parent.append(makeTrayGrid()); placed.add(name); return; }
     if (name === "Logo") { parent.append(makeLogo()); placed.add(name); return; }
@@ -1052,6 +1498,7 @@ function buildForm() {
     host.append(det);
   }
 
+  for (const n of SUB) controls[n]?.row.classList.add("sub");
   // Size presets fill the three inside dimensions.
   const sel = $("#preset");
   for (const o of params.Preset?.options || []) {
@@ -1086,7 +1533,7 @@ function refreshDependencies() {
     c.row.hidden = !on;
     for (const i of c.row._inputs) i.disabled = !on;
     c.row.querySelectorAll(".pockets input, .pockets select, .pockets button").forEach(i => {
-      if (!on) i.disabled = true;
+      i.disabled = !on;   // the redraw below sets any that stay off
     });
     if (on && c.row._redraw) c.row._redraw();
   }
@@ -1124,6 +1571,9 @@ function restore() {
   defaults.Preset = 0;
   defaults.Pockets = meta.pockets;
   defaults.Tray_merges = meta.tray_merges;
+  defaults.Dividers_on = defaults.Dividers_x + defaults.Dividers_y > 0;
+  defaults.Items = [];
+  defaults.Item_gap = 0.4;
   defaults.Logo = null;
   values = structuredClone(defaults);
   try {
@@ -1136,6 +1586,9 @@ function restore() {
         if (k === "Logo") { if (v && typeof v === "object" && typeof v.id === "string") values.Logo = v; continue; }
         if (Array.isArray(defaults[k]) ? Array.isArray(v) : typeof v === typeof defaults[k]) values[k] = v;
       }
+      if (!("Dividers_on" in saved.values)) values.Dividers_on = values.Dividers_x + values.Dividers_y > 0;
+      values.Items = values.Items.filter(it => it && ITEM[it.id] && ["up", "flat"].includes(it.lay) && it.n >= 1 && it.n <= 99);
+      if (!(values.Item_gap >= 0.1 && values.Item_gap <= 1.5)) values.Item_gap = defaults.Item_gap;
       if (typeof saved.open === "number") viewer.open = saved.open;
     }
   } catch (_) {}
@@ -1162,7 +1615,8 @@ function payload() {
   const v = {};
   for (const p of meta.parameters) v[p.name] = values[p.name];
   v.Preset = 0;
-  v.Pockets = values.Pockets;
+  if (!DIVIDERS(values)) v.Dividers_x = v.Dividers_y = 0;
+  v.Pockets = INSERT(values) ? [...values.Pockets, ...itemLayout(values).pockets] : values.Pockets;
   v.Tray_merges = values.Tray_merges;
   const L = values.Logo;
   v.Logo = L ? { id: L.id, threshold: L.threshold, invert: L.invert } : null;

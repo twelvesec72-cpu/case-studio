@@ -128,9 +128,12 @@ NOTICE = """Case Studio - standalone build
 This folder bundles third-party software, each under its own licence:
 
   openscad\\        OpenSCAD, GNU General Public License v2 or later.
-                   Source: https://github.com/openscad/openscad
+                   Version 2026.12.19, unmodified. Its exact source:
+                   https://github.com/openscad/openscad/tree/c942675e
   _internal\\PySide6 Qt for Python and Qt WebEngine (Chromium), GNU LGPL v3.
-                   Source: https://code.qt.io  and  https://pypi.org/project/PySide6/
+                   Version 6.12.1, unmodified. Its source:
+                   https://download.qt.io/official_releases/qt/6.12/6.12.1/
+                   https://download.qt.io/official_releases/QtForPython/
   _internal\\       Python, Python Software Foundation License.
                    Source: https://www.python.org
 

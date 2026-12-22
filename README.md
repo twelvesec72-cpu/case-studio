@@ -1,66 +1,120 @@
-# Case Studio
+<h1 align="center">Case Studio</h1>
 
-Design a custom storage case, watch it change in 3D as you go, and download
-STLs ready to print.
+<p align="center">
+  <b>Design a storage case around your stuff, see it in 3D, and print it.</b><br>
+  Runs on your own PC. No account, no cloud, no CAD skills.
+</p>
 
-![Case Studio with a tire-track case](docs/app.png)
+![Four cases made with Case Studio: a two-colour field kit, a battery box, a tire-track box and a small press-fit box](docs/hero.jpg)
 
-Set the inside size you need, pick a lid, add a texture, some text or a logo, and
-print. The model is a single parametric [OpenSCAD](https://openscad.org) file;
-Case Studio is a friendly page on top of it that runs entirely on your own PC.
+| | |
+| --- | --- |
+| **39 ready-made pockets** | Batteries, memory cards and handheld games |
+| **One-click fit** | Sizes the whole case around what you put in it |
+| **3 ways to close** | Hinge and latch, hinge only, or press-fit |
+| **12 textures** | Honeycomb to tire tracks, in any size |
+| **Text and logos** | Raised, engraved or two-colour |
+| **No hardware needed** | Print the hinge pins, or use M3 screws |
 
-## What you can make
+**[Get started](#get-started)** · **[Printing](#printing)** · **[How it works](#how-it-works)**
 
-### Hinged, with a latch or without
+## Pick your items, get your case
 
-The base, lid and latch are laid out so they print without supports. Hold them
-together with M3 screws and nuts, or turn on **Printed pins** for snap-in pins cut
-to the right length, with a hex head that sits in the nut pocket.
+<table>
+<tr>
+<td width="50%"><img src="docs/battery.jpg" alt="A battery box holding ten AA and ten AAA batteries standing up"></td>
+<td width="50%"><img src="docs/items.jpg" alt="An insert holding AA batteries, SD and microSD cards, game cards and coin cells"></td>
+</tr>
+<tr>
+<td><b>Made to fit.</b> 10 AA and 10 AAA, standing. <b>Fit case to items</b> made it 71 × 81 × 53 mm inside.</td>
+<td><b>Or mix it up.</b> 4 AA, 6 SD, 6 microSD, 8 Switch games and 4 CR2032 in the default case.</td>
+</tr>
+</table>
 
-The latch snaps onto a solid bar that is printed as part of the base, so pulling on
-the lid can't swing it open. If you want a firmer click, raise **Latch snap** and
-reprint just the latch. With a latch, the base needs to be at least 21 mm tall.
+1. **Choose** an item from the list and how many you have.
+2. **Stand it up or lay it down.** Pockets are sized and arranged for you.
+3. **Press Fit case to items**, and the case grows or shrinks to suit.
 
-![Printed hinge pins seated in their pockets](docs/pins.png)
+| In the list | |
+| --- | --- |
+| Batteries | AAAA, AAA, AA, C, D, 9V, CR123A, CR2, A23, A27 |
+| Rechargeable cells | 14500, 16340, 18350, 18650, 21700, 26650 |
+| Coin cells | LR41, LR44, SR626, CR1616, CR1620, CR2016, CR2025, CR2032, CR2450 |
+| Memory cards | SD, miniSD, microSD, CompactFlash I and II, CFexpress A and B (also XQD), Memory Stick, Memory Stick Duo |
+| Games | Switch, DS, 3DS, Game Boy, Game Boy Advance |
 
-### Press-fit
+Something else? Add your own round or rectangular pockets by size.
 
-No hinge and no hardware: the lid clicks shut over a small bead.
+## Or use a lift-out tray
 
-![A press-fit case with the lid lifted](docs/press-fit.png)
+<table>
+<tr>
+<td width="55%"><img src="docs/tray.jpg" alt="An open case with a lift-out tray that has L and T shaped pockets"></td>
+<td><b>Any shape you like.</b><br><br>Set the rows and columns, then drag across squares to join them into bigger pockets: long, L-shaped, T-shaped, anything that connects.<br><br>The tray drops in and lifts out in one piece. Prefer fixed walls? Turn on built-in dividers instead.</td>
+</tr>
+</table>
 
-### Fitted inside
+## Three ways to close
 
-Add dividers, or a removable insert with round and rectangular pockets for your
-own items.
+![Three cases: hinge and latch, hinge only, and press-fit](docs/closures.jpg)
 
-![An open case with a pocket insert](docs/inside.png)
+- **Hinge and latch:** the latch snaps onto a solid bar that is part of the base, so
+  pulling on the lid can't swing it open. The base must be at least 21 mm tall. For a
+  firmer click, raise **Latch snap** and reprint just the latch.
+- **Hinge only:** the lid rests shut on its lip.
+- **Press-fit:** no hinge and no hardware. The lid clicks over a small bead.
 
-Or turn on the **lift-out divider tray**: one thin-walled tray that drops in and
-lifts out. Pick the columns and rows, then drag over squares to join them into
-bigger pockets. They can be any shape, such as an L or a T.
+## Twelve textures
 
-![A lift-out tray with joined pockets](docs/tray.png)
+![Twelve small cases, one in each texture](docs/textures.jpg)
 
-### Text and logos
-
-Put text on the lid or a side, and an SVG, PNG or JPG logo on the lid. Each can be
-raised, engraved, or an inlay: a separate part for printing in a second colour.
-Both can be rotated, and shrink to fit if they are too big.
-
-![Two-colour lid text and logo](docs/text-logo.png)
-
-### Twelve textures
-
-![The twelve textures](docs/textures.png)
-
-**Tire tracks** come in six treads:
+Tire tracks come in six treads:
 
 ![The six tire treads](docs/tire-treads.png)
 
 Voronoi and topographic have a layout number, so each case can be one of a kind.
 
+## Your name on it
+
+![Lids with raised text, engraved text and a two-colour logo](docs/text-logo.jpg)
+
+Put text on the lid or a side, and an SVG, PNG or JPG logo on the lid. An inlay is a
+separate part for printing in a second colour. Both can be rotated, and shrink to fit if
+they are too big.
+
+## A few parts, no supports
+
+<table>
+<tr>
+<td width="55%"><img src="docs/exploded.jpg" alt="A case taken apart: lid, latch, insert, base and printed pins"></td>
+<td><b>Lid, latch, insert, base and pins.</b><br><br>Every part is laid out to print without supports.<br><br><b>Printed pins</b> are cut to the right length, snap in, and have a hex head that sits in the nut pocket. Or use M3 screws and nuts.</td>
+</tr>
+</table>
+
+## The app
+
+![Case Studio with the item list on the left and the 3D case on the right](docs/app.png)
+
+Change a setting and the 3D view updates, usually in a second or two. Then download one
+part, or everything as a zip.
+
+The model is a single parametric [OpenSCAD](https://openscad.org) file, and Case Studio
+is a friendly page on top of it.
+
+<sub>The pictures of cases are 3D renders of the app's own models. The batteries, cards and
+games in them are stand-ins.</sub>
+
 ## Get started
+
+### Download for Windows
+
+**[Download CaseStudio.zip](https://github.com/twelvesec72-cpu/case-studio/releases/latest)**,
+unzip it, and open `CaseStudio.exe`. Nothing else to install.
+
+Windows may say the publisher is unknown, because the app isn't signed. If so, choose
+**More info**, then **Run anyway**.
+
+### Run from source
 
 You need:
 
@@ -111,7 +165,9 @@ with the hardware list, and your design as an OpenSCAD file you can reopen.
 
 > **Print one pin first.** The latch and printed pins have been test-printed on a small
 > box, but printers and filaments vary. If a pin is tight or loose, change
-> **Pin looseness**. Not every texture has been test-printed.
+> **Pin looseness**. Not every texture has
+> been test-printed, and nor have the tray and the ready-made item pockets, so try one
+> pocket first and adjust **Looseness** if it is tight or sloppy.
 
 ## How it works
 
