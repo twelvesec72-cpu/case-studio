@@ -1,0 +1,52 @@
+[package]
+name = "case-studio"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+description = "Design a storage case around your stuff, see it in 3D, and print it."
+
+[lib]
+name = "case_studio"
+
+[[bin]]
+name = "CaseStudio"
+path = "src/main.rs"
+
+[[bin]]
+name = "render"
+path = "src/bin/render.rs"
+
+[[bin]]
+name = "layout"
+path = "src/bin/layout.rs"
+
+[dependencies]
+manifold3d = { version = "0.5.1", default-features = false }
+rustybuzz = "0.20"
+serde_json = { version = "1", features = ["preserve_order"] }
+usvg = { version = "0.51", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+eframe = { version = "0.38.1", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "accesskit", "clipboard"] }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "dx12", "wgsl"] }
+bytemuck = { version = "1", features = ["derive"] }
+rfd = { version = "0.18", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[dev-dependencies]
+egui_kittest = { version = "0.38", features = ["eframe", "wgpu"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# For tests: as fast to run, much quicker to build.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false

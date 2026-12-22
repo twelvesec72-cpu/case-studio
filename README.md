@@ -95,11 +95,11 @@ they are too big.
 
 ![Case Studio with the item list on the left and the 3D case on the right](docs/app.png)
 
-Change a setting and the 3D view updates, usually in a second or two. Then download one
+Change a setting and the 3D view follows, usually in under a second. Then download one
 part, or everything as a zip.
 
-The model is a single parametric [OpenSCAD](https://openscad.org) file, and Case Studio
-is a friendly page on top of it.
+It is one small program, written in Rust. It needs no installer, browser, OpenSCAD,
+Python or internet connection.
 
 <sub>The pictures of cases are 3D renders of the app's own models. The batteries, cards and
 games in them are stand-ins.</sub>
@@ -108,47 +108,34 @@ games in them are stand-ins.</sub>
 
 ### Download for Windows
 
-**[Download CaseStudio.zip](https://github.com/twelvesec72-cpu/case-studio/releases/latest)**,
-unzip it, and open `CaseStudio.exe`. Nothing else to install.
+**[Download CaseStudio.exe](https://github.com/twelvesec72-cpu/case-studio/releases/latest/download/CaseStudio.exe)**
+and open it. That one file is the whole app; there is nothing to install.
 
 Windows may say the publisher is unknown, because the app isn't signed. If so, choose
 **More info**, then **Run anyway**.
 
-### Run from source
+It needs 64-bit Windows 10 or 11. Your settings are kept in
+`%LOCALAPPDATA%\CaseStudio2`; delete that folder to start fresh.
 
-You need:
+### Prefer OpenSCAD?
 
-- [Python 3](https://www.python.org/downloads/)
-- An [OpenSCAD development snapshot](https://openscad.org/downloads.html#snapshots).
-  It is far faster than the stable release. Built and tested with 2026.12.19.
-- `pip install pillow numpy`
+Open `hinged_case.scad` in an
+[OpenSCAD development snapshot](https://openscad.org/downloads.html#snapshots) and use the
+Customizer. It makes the same parts, except that the ready-made items, **Fit case to items**
+and picture tracing are only in the app.
 
-Then:
+### Build it yourself
+
+You need [Rust](https://rustup.rs), CMake, and Visual Studio Build Tools with the C++
+workload. Then:
 
 ```
 git clone https://github.com/twelvesec72-cpu/case-studio.git
-cd case-studio
-python case_studio.py
+cd case-studio/app
+cargo build --release
 ```
 
-Your browser opens with the studio. On Windows you can double-click
-`case_studio.cmd` instead. If OpenSCAD is somewhere unusual, set the `OPENSCAD`
-environment variable to its full path. Only Windows has been tested.
-
-**Prefer OpenSCAD itself?** Open `hinged_case.scad` and use the Customizer. Every
-setting is there.
-
-### Build a standalone Windows app
-
-```
-pip install pyinstaller PySide6-Essentials PySide6-Addons PySide6-WebEngine pillow numpy
-python build_standalone.py
-```
-
-This makes `dist\CaseStudio\CaseStudio.exe`, plus a zip to share. OpenSCAD is
-bundled, so it runs on a PC with no Python, OpenSCAD or browser. The folder is
-about 620 MB. If Case Studio was open during the build, close it and run
-`python build_standalone.py --swap`.
+This makes `target\release\CaseStudio.exe`.
 
 ## Printing
 
@@ -171,18 +158,32 @@ with the hardware list, and your design as an OpenSCAD file you can reopen.
 
 ## How it works
 
-| File | What it does |
+| Folder or file | What it does |
 | --- | --- |
-| `hinged_case.scad` | The whole model. The page reads its settings from here. |
-| `case_studio.py` | Local server: runs OpenSCAD, builds the downloads. |
-| `case_studio.html` | The page: settings and 3D view. No outside libraries. |
-| `logo_tools.py` | Traces PNG and JPG logos into outlines. |
-| `build_standalone.py` | Builds and self-tests the Windows app. |
+| `app/` | The app: geometry, item layout, window and 3D view, in Rust. |
+| `app/tests/` | Checks, including every part against OpenSCAD's version of it. |
+| `hinged_case.scad` | The original model. The app reads its settings and starting values from here. |
+| `case_studio.py`, `case_studio.html`, `logo_tools.py` | Version 1, which ran OpenSCAD behind a web page. The checks still use it. |
 
-To add a setting, add it to `hinged_case.scad` with a Customizer comment. It shows
-up in the page by itself.
+Solid geometry is done by [Manifold](https://github.com/elalish/manifold), the same library
+OpenSCAD uses. The model exists twice, in `hinged_case.scad` and in `app/src/model.rs`, so
+change both, then run the checks from `app/`:
+
+```
+cargo test --profile fast
+cargo build --release
+python tests/compare.py
+python tests/logos.py logos
+python tests/logos.py zip
+node tests/layout.js
+```
+
+The Python checks need OpenSCAD, Pillow and NumPy.
 
 ## License
 
-[MIT](LICENSE). The standalone app also bundles OpenSCAD (GPL), Qt (LGPL) and
-Python, each under its own license; the build adds a `NOTICE.txt` with the details.
+[MIT](LICENSE). The app has other open-source libraries and the Liberation fonts built in.
+Their licenses are listed under **Licences** in the app.
+
+[Version 1](https://github.com/twelvesec72-cpu/case-studio/releases/tag/v1.0) is still
+available. It bundles OpenSCAD (GPL), Qt (LGPL) and Python, as its `NOTICE.txt` explains.
