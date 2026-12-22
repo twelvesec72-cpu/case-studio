@@ -239,6 +239,7 @@ fn downloads_and_memory() {
     shot(&mut h, "logo");
     let names = ["Base", "Lid", "Latch", "Tray", "Pins", "Base inlay", "Inlay", "All parts (.zip)"];
     for (i, n) in names.iter().enumerate() {
+        h.state_mut().status.clear(); // so that "Saved" is about this one
         click(&mut h, Role::Button, n);
         let t = Instant::now();
         while std::fs::read_dir(&out).unwrap().count() <= i || !h.state().status.starts_with("Saved") {
