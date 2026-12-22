@@ -255,14 +255,16 @@ def fmt_pockets(rows):
 
 
 def fmt_merges(rows):
-    """Joined tray cells: [column, row, columns wide, rows deep], whole numbers."""
+    """Joined tray cells: [column, row, columns wide, rows deep], whole numbers,
+    with four more for each extra block of an L, T or other shape."""
     if not isinstance(rows, list) or len(rows) > 100:
         raise BadRequest("Tray_merges must be a list")
     for row in rows:
-        if not (isinstance(row, list) and len(row) == 4 and all(type(v) is int for v in row)
-                and 0 <= row[0] < 100 and 0 <= row[1] < 100
-                and 1 <= row[2] <= 100 and 1 <= row[3] <= 100):
-            raise BadRequest("Each joined pocket is [column, row, columns wide, rows deep]")
+        if not (isinstance(row, list) and 4 <= len(row) <= 400 and len(row) % 4 == 0
+                and all(type(v) is int for v in row)
+                and all((0 <= v < 100) if i % 4 < 2 else (1 <= v <= 100) for i, v in enumerate(row))):
+            raise BadRequest("Each joined pocket is [column, row, columns wide, rows deep], "
+                             "with four more numbers for each extra block")
     return json.dumps(rows)
 
 

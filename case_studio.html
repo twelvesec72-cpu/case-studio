@@ -187,11 +187,15 @@
     border-radius: 8px; background: #b9793a; touch-action: none; user-select: none; -webkit-user-select: none;
   }
   .tray-cell {
-    min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px; overflow: hidden;
+    position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px; overflow: visible;
     background: #fdf6ee; color: #7a4c1f; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer;
   }
-  .tray-cell:hover { background: #f8e8d5; }
-  .tray-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tray-cell i { position: absolute; background: inherit; }
+  .tray-cell span {
+    position: absolute; z-index: 1; left: 0; top: 0; display: grid; place-items: center; pointer-events: none;
+  }
+  .tray-cell.hot { background: #f8e8d5; }
+  .tray-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 2; }
   .tray-cell.sel, .tray-cell.pick { background: var(--accent); color: #fff; }
   .tray-btns { display: flex; gap: 6px; margin-top: 6px; }
   .pocket-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
@@ -807,35 +811,47 @@ function makePockets() {
   return row;
 }
 
-/* The tray grid. A pocket is [column, row, columns wide, rows deep], counted
-   from 0 at the front left, as in the .scad; the page draws the back on top. */
-function trayMerges(v) {
-  const C = v.Tray_columns, R = v.Tray_rows;
-  return (v.Tray_merges || []).filter(m => m[0] < C && m[1] < R)
-    .map(([c, r, w, d]) => [c, r, Math.min(w, C - c), Math.min(d, R - r)])
-    .filter(m => m[2] * m[3] > 1);
-}
-const trayHits = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+/* The tray grid. Here a pocket is the list of squares it covers, each [column,
+   row] counted from 0 at the front left; the page draws the back on top. The
+   .scad stores a joined pocket as blocks: [column, row, columns wide, rows deep]
+   with four more numbers for each further block of an L, T or other shape. */
+const TRAY_GAP = 3;   // px, as .tray-grid
+const trayTouch = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+const trayHas = (p, c, r) => p.some(q => q[0] === c && q[1] === r);
 function trayPockets(v) {
-  const joined = trayMerges(v), out = [...joined];
-  for (let r = v.Tray_rows - 1; r >= 0; r--)
-    for (let c = 0; c < v.Tray_columns; c++)
-      if (!joined.some(m => trayHits(m, [c, r, 1, 1]))) out.push([c, r, 1, 1]);
-  return out.sort((a, b) => (b[1] + b[3]) - (a[1] + a[3]) || a[0] - b[0]);
-}
-// Smallest rectangle round a and b that cuts through no joined pocket.
-function traySpan(a, b, joined) {
-  let box = a;
-  const grow = m => {
-    const c = Math.min(box[0], m[0]), r = Math.min(box[1], m[1]);
-    box = [c, r, Math.max(box[0] + box[2], m[0] + m[2]) - c, Math.max(box[1] + box[3], m[1] + m[3]) - r];
-  };
-  grow(b);
-  for (let was = ""; was !== String(box);) {
-    was = String(box);
-    for (const m of joined) if (trayHits(m, box)) grow(m);
+  const C = v.Tray_columns, R = v.Tray_rows, owners = new Map();
+  for (let r = R - 1; r >= 0; r--) for (let c = 0; c < C; c++) owners.set(`${c},${r}`, new Set());
+  (v.Tray_merges || []).forEach((m, i) => {
+    for (let k = 0; k + 3 < m.length; k += 4)
+      for (let c = m[k]; c < Math.min(C, m[k] + m[k + 2]); c++)
+        for (let r = m[k + 1]; r < Math.min(R, m[k + 1] + m[k + 3]); r++) owners.get(`${c},${r}`).add(i);
+  });
+  const left = new Set(owners.keys()), out = [];
+  for (const key of owners.keys()) {
+    if (!left.delete(key)) continue;
+    const pocket = [key.split(",").map(Number)];
+    for (const q of pocket)   // grows as neighbours joined to it are found
+      for (const n of [[q[0] + 1, q[1]], [q[0] - 1, q[1]], [q[0], q[1] + 1], [q[0], q[1] - 1]]) {
+        const id = String(n);
+        if (left.has(id) && [...owners.get(id)].some(i => owners.get(String(q)).has(i))) { left.delete(id); pocket.push(n); }
+      }
+    out.push(pocket);
   }
-  return box;
+  return out;
+}
+// A pocket's squares as the fewest full-width blocks, front to back.
+function trayBlocks(p) {
+  const blocks = [];
+  for (const [c, r] of [...p].sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
+    const last = blocks[blocks.length - 1];
+    if (last && last[1] === r && last[0] + last[2] === c) last[2]++;
+    else blocks.push([c, r, 1, 1]);
+  }
+  return blocks.reduce((out, b) => {
+    const under = out.find(o => o[0] === b[0] && o[2] === b[2] && o[1] + o[3] === b[1]);
+    if (under) under[3]++; else out.push(b);
+    return out;
+  }, []);
 }
 
 function makeTrayGrid() {
@@ -851,77 +867,138 @@ function makeTrayGrid() {
   btns.append(split, clear);
   row.append(head, hint, el("div", "tray-edge", "Back"), grid, el("div", "tray-edge", "Front"), btns);
 
-  let sel = null, start = null, span = null;
-  const same = (a, b) => String(a) === String(b);
-  const commit = merges => { sel = null; changed("Tray_merges", merges, { immediate: true }); };
-  const join = box => commit([...trayMerges(values).filter(m => !trayHits(m, box)), box]);
+  let sel = null;    // a square of the selected pocket
+  let path = null;   // squares dragged over so far
+  let from = null;   // the last pointer position of the drag
+  const pocketAt = q => trayPockets(values).find(p => trayHas(p, ...q));
+  const commit = (pockets, keep = null) => {
+    sel = keep;
+    changed("Tray_merges", pockets.filter(p => p.length > 1).map(p => trayBlocks(p).flat()), { immediate: true });
+  };
+  // Join every pocket that owns one of these squares.
+  const join = (squares, keep) => {
+    const hit = p => squares.some(q => trayHas(p, ...q)), all = trayPockets(values);
+    commit([...all.filter(p => !hit(p)), all.filter(hit).flat()], keep);
+  };
+  const mark = (name, test) => {
+    for (const b of grid.children) b.classList.toggle(name, test(b.dataset.cell.split(",").map(Number)));
+  };
 
   function draw() {
     const C = values.Tray_columns, R = values.Tray_rows, t = values.Tray_wall, gap = 2 * values.Insert_clearance;
     const cw = (values.Inner_width - gap - (C + 1) * t) / C, cd = (values.Inner_depth - gap - (R + 1) * t) / R;
     const size = (n, cell) => Math.round((n * (cell + t) - t) * 10) / 10;
-    const pockets = trayPockets(values), focus = document.activeElement?.dataset?.pocket;
-    if (sel && !pockets.some(p => same(p, sel))) sel = null;
+    const focus = document.activeElement?.closest?.(".tray-grid") === grid ? document.activeElement.dataset.cell : null;
+    if (sel && !(sel[0] < C && sel[1] < R)) sel = null;
     grid.style.gridTemplateColumns = `repeat(${C}, minmax(0, 1fr))`;
     grid.style.gridTemplateRows = `repeat(${R}, minmax(0, 1fr))`;
     grid.style.aspectRatio = Math.min(2.4, Math.max(0.8, values.Inner_width / values.Inner_depth));
-    grid.replaceChildren(...pockets.map(p => {
-      const b = el("button", "tray-cell");
-      const w = size(p[2], cw), d = size(p[3], cd);
-      b.type = "button";
-      b.dataset.pocket = String(p);
-      b.style.gridArea = `${R - p[1] - p[3] + 1} / ${p[0] + 1} / span ${p[3]} / span ${p[2]}`;
-      if (p[2] / C >= 0.19 && p[3] / R >= 0.09) b.textContent = `${Math.round(w)} × ${Math.round(d)}`;
-      b.title = `${w} × ${d} mm`;
-      b.setAttribute("aria-label", `Pocket at column ${p[0] + 1}, row ${R - p[1] - p[3] + 1} from the back, ${w} by ${d} mm`);
-      b.setAttribute("aria-pressed", String(!!sel && same(p, sel)));
-      if (sel && same(p, sel)) b.classList.add("sel");
-      return b;
+    let picked = null, focusOn = null, joined = false;
+    grid.replaceChildren(...trayPockets(values).flatMap(p => {
+      const cs = p.map(q => q[0]), rs = p.map(q => q[1]);
+      const nc = Math.max(...cs) - Math.min(...cs) + 1, nr = Math.max(...rs) - Math.min(...rs) + 1;
+      const w = size(nc, cw), d = size(nr, cd), box = nc * nr === p.length;
+      const text = `${w} × ${d} mm${box ? "" : " overall"}`, on = !!sel && trayHas(p, ...sel);
+      if (on) picked = { p, text };
+      if (p.length > 1) joined = true;
+      return p.map(([c, r], i) => {
+        // One button per pocket for the keyboard, on its back left square.
+        const b = el(i ? "div" : "button", on ? "tray-cell sel" : "tray-cell");
+        const E = trayHas(p, c + 1, r), W = trayHas(p, c - 1, r), N = trayHas(p, c, r + 1), S = trayHas(p, c, r - 1);
+        b.dataset.cell = `${c},${r}`;
+        b.style.gridArea = `${R - r} / ${c + 1}`;
+        b.style.borderRadius = [N || W, N || E, S || E, S || W].map(x => x ? "0" : "4px").join(" ");
+        b.title = text;
+        const fill = css => { const f = el("i"); f.style.cssText = css; b.append(f); };
+        const g = `${TRAY_GAP}px`, past = `-${TRAY_GAP}px`;
+        if (E) fill(`left:100%;top:0;bottom:0;width:${g}`);
+        if (N) fill(`bottom:100%;left:0;right:0;height:${g}`);
+        if (E && N && trayHas(p, c + 1, r + 1)) fill(`left:100%;top:${past};width:${g};height:${g}`);
+        if (i) return b;
+        b.type = "button";
+        b.setAttribute("aria-label", `Pocket at column ${c + 1}, row ${R - r} from the back, ${text}`);
+        b.setAttribute("aria-pressed", String(on));
+        if (box && nc / C >= 0.19 && nr / R >= 0.09) {
+          const s = el("span", null, `${Math.round(w)} × ${Math.round(d)}`);
+          s.style.width = `calc(${nc * 100}% + ${(nc - 1) * TRAY_GAP}px)`;
+          s.style.height = `calc(${nr * 100}% + ${(nr - 1) * TRAY_GAP}px)`;
+          b.style.zIndex = 1;
+          b.append(s);
+        }
+        if (focus && trayHas(p, ...focus.split(",").map(Number))) focusOn = b;
+        return b;
+      });
     }));
-    if (focus) [...grid.children].find(b => b.dataset.pocket === focus)?.focus({ preventScroll: true });
-    split.disabled = !(sel && sel[2] * sel[3] > 1);
-    clear.disabled = !trayMerges(values).length;
-    hint.textContent = !sel ? "Drag across pockets to join them, or click one and then another. Sizes are in mm."
-      : split.disabled ? "Now click another pocket to join the two." : "Click another pocket to join it, or split this one.";
+    focusOn?.focus({ preventScroll: true });
+    split.disabled = !(picked && picked.p.length > 1);
+    clear.disabled = !joined;
+    hint.textContent = !picked ? "Drag over squares to join them in any shape, like an L or a T. Or click one, then each square next to it."
+      : `${picked.text}. Click a square next to it to add it, or click it again to finish.`;
   }
-  const pick = p => {
-    if (!sel) sel = p;
-    else if (same(sel, p)) sel = null;
-    else return join(traySpan(sel, p, trayMerges(values)));
+  const pick = q => {
+    const p = pocketAt(q), was = sel && pocketAt(sel);
+    if (was && trayHas(was, ...q)) sel = null;
+    else if (was && was.some(a => p.some(b => trayTouch(a, b)))) return join([sel, q], sel);
+    else sel = q;
     draw();
   };
-  const at = e => {
+  // The square under a point, or null close to its edges when `inset` is set, so
+  // that a drag only takes the squares it really crosses.
+  const at = (x, y, inset = 0) => {
     const b = grid.getBoundingClientRect(), C = values.Tray_columns, R = values.Tray_rows;
-    const f = (x, n) => Math.min(n - 1, Math.max(0, Math.floor(x * n)));
-    return [f((e.clientX - b.left) / b.width, C), R - 1 - f((e.clientY - b.top) / b.height, R), 1, 1];
+    const f = (v, n) => {
+      const i = Math.min(n - 1, Math.max(0, Math.floor(v * n))), off = v * n - i;
+      return off < inset || off > 1 - inset ? -1 : i;
+    };
+    const c = f((x - b.left) / b.width, C), r = f((y - b.top) / b.height, R);
+    return c < 0 || r < 0 ? null : [c, R - 1 - r];
   };
-  const pocketAt = c => trayPockets(values).find(p => trayHits(p, c));
-  const stop = () => { start = span = null; };
+  const visit = q => {
+    const last = path[path.length - 1];
+    // Across a corner, or a skipped square: fill in so the path stays connected.
+    for (let [c, r] = last; c !== q[0] || r !== q[1];) {
+      const nc = c + Math.sign(q[0] - c), nr = r + Math.sign(q[1] - r);
+      // Turn a corner through a pocket already in the path, not a new one.
+      const has = n => path.some(p => trayHas(pocketAt(p), ...n));
+      if (nc !== c && (nr === r || has([nc, r]) || !has([c, nr]))) c = nc; else r = nr;
+      path.push([c, r]);
+    }
+  };
+  const stop = () => { path = from = null; };
   grid.addEventListener("pointerdown", e => {
     if (e.button) return;
-    start = pocketAt(at(e));
-    span = start;
+    path = [at(e.clientX, e.clientY)];
+    from = [e.clientX, e.clientY];
     grid.setPointerCapture(e.pointerId);
   });
   grid.addEventListener("pointermove", e => {
-    if (!start) return;
-    span = traySpan(start, at(e), trayMerges(values));
-    const moved = !same(span, start);
-    for (const b of grid.children)
-      b.classList.toggle("pick", moved && trayHits(b.dataset.pocket.split(",").map(Number), span));
+    if (!path) {
+      const p = pocketAt(at(e.clientX, e.clientY));
+      return mark("hot", q => trayHas(p, ...q));
+    }
+    const dx = e.clientX - from[0], dy = e.clientY - from[1], n = Math.ceil(Math.hypot(dx, dy) / 3);
+    for (let i = 1; i <= n; i++) {
+      const q = at(from[0] + dx * i / n, from[1] + dy * i / n, 0.15);
+      if (q) visit(q);
+    }
+    from = [e.clientX, e.clientY];
+    const hit = trayPockets(values).filter(p => path.some(q => trayHas(p, ...q)));
+    mark("pick", q => hit.length > 1 && hit.some(p => trayHas(p, ...q)));
   });
+  grid.addEventListener("pointerleave", () => mark("hot", () => false));
   grid.addEventListener("pointerup", () => {
-    if (!start) return;
-    const from = start, to = span;
+    if (!path) return;
+    const squares = path, first = pocketAt(path[0]);
     stop();
-    if (same(from, to)) pick(from); else join(to);
+    if (squares.every(q => trayHas(first, ...q))) pick(squares[0]); else join(squares);
   });
   grid.addEventListener("pointercancel", () => { stop(); draw(); });
   // Keyboard only: a mouse or touch click has already been handled above.
   grid.addEventListener("click", e => {
-    if (e.detail === 0 && e.target.dataset.pocket) pick(e.target.dataset.pocket.split(",").map(Number));
+    const b = e.target.closest(".tray-cell");
+    if (e.detail === 0 && b) pick(b.dataset.cell.split(",").map(Number));
   });
-  split.addEventListener("click", () => commit(trayMerges(values).filter(m => !same(m, sel))));
+  split.addEventListener("click", () => commit(trayPockets(values).filter(p => !trayHas(p, ...sel))));
   clear.addEventListener("click", () => commit([]));
   controls.Tray_merges = { row, set: () => { sel = null; draw(); } };
   row._inputs = [];

@@ -113,7 +113,8 @@ Tray_columns = 4; // [1:1:10]
 // Pockets across the depth, before any are joined
 Tray_rows = 3; // [1:1:10]
 // Joined pockets: [column, row, columns wide, rows deep]. Counted from 0 at
-// the front left. Anything past the edge of the grid is trimmed. Edit as text.
+// the front left. Add four more numbers for each extra block of an L, T or other
+// shape: [0,0,1,3, 1,0,2,1] is an L. Anything past the grid is trimmed. Edit as text.
 Tray_merges = [[0, 0, 1, 3]];
 // Thickness of the tray's walls
 Tray_wall = 1.2; // [0.8:0.1:3]
@@ -273,19 +274,23 @@ latch_x = nl == 0 ? [] : nl == 1 ? [0] : [-Wo / 4, Wo / 4];
 
 lip_room = Hb - Floor_thickness - Lip_height - 0.5;  // tallest thing under the lip
 
-// Lift-out tray: a grid of equal cells, some joined into bigger pockets.
+// Lift-out tray: a grid of equal cells, some joined into bigger pockets. Each
+// pocket is a list of blocks, [column, row, columns wide, rows deep].
 use_insert = Include_insert && !Include_tray;
 use_dividers = Dividers_x + Dividers_y > 0 && !Include_tray;
 tray_w = Wi - 2 * Insert_clearance;
 tray_d = Di - 2 * Insert_clearance;
 cell_w = (tray_w - (Tray_columns + 1) * Tray_wall) / Tray_columns;
 cell_d = (tray_d - (Tray_rows + 1) * Tray_wall) / Tray_rows;
-tray_joined = [for (m = Tray_merges) if (m[0] < Tray_columns && m[1] < Tray_rows)
-    [m[0], m[1], min(m[2], Tray_columns - m[0]), min(m[3], Tray_rows - m[1])]];
-function in_joined(c, r) = len([for (m = tray_joined)
+tray_joined = [for (m = Tray_merges)
+    let (blocks = [for (k = [0 : 4 : len(m) - 1]) if (m[k] < Tray_columns && m[k + 1] < Tray_rows)
+        [m[k], m[k + 1], min(m[k + 2], Tray_columns - m[k]), min(m[k + 3], Tray_rows - m[k + 1])]])
+    if (len(blocks) > 0) blocks];
+function in_pocket(p, c, r) = len([for (m = p)
     if (c >= m[0] && c < m[0] + m[2] && r >= m[1] && r < m[1] + m[3]) 1]) > 0;
+function in_joined(c, r) = len([for (p = tray_joined) if (in_pocket(p, c, r)) 1]) > 0;
 tray_pockets = concat(tray_joined, [for (c = [0 : Tray_columns - 1], r = [0 : Tray_rows - 1])
-    if (!in_joined(c, r)) [c, r, 1, 1]]);
+    if (!in_joined(c, r)) [[c, r, 1, 1]]]);
 
 // Press-fit snap: a 45 deg bead round the outside of the lid's lip, and a
 // matching V groove in the base's inner wall at the same height when shut.
@@ -1347,12 +1352,28 @@ module insert() {
 // full wall there. Cut from one block: stacking walls on a floor with the same
 // outline left near-duplicate vertices along the seam.
 tray_fillet = 1;
-module tray_pockets_2d() for (p = tray_pockets) {
-    w = p[2] * (cell_w + Tray_wall) - Tray_wall;
-    d = p[3] * (cell_d + Tray_wall) - Tray_wall;
-    translate([-tray_w / 2 + Tray_wall + p[0] * (cell_w + Tray_wall) + w / 2,
-               -tray_d / 2 + Tray_wall + p[1] * (cell_d + Tray_wall) + d / 2]) rrect(w, d, tray_fillet);
+module tray_block(m) {
+    w = m[2] * (cell_w + Tray_wall) - Tray_wall;
+    d = m[3] * (cell_d + Tray_wall) - Tray_wall;
+    translate([-tray_w / 2 + Tray_wall + m[0] * (cell_w + Tray_wall) + w / 2,
+               -tray_d / 2 + Tray_wall + m[1] * (cell_d + Tray_wall) + d / 2]) rrect(w, d, tray_fillet);
 }
+// An L, T or other shape: its cells, each reaching over the wall into any
+// neighbour in the same pocket, with the outer corners rounded afterwards.
+module tray_shape(p) offset(r = tray_fillet) offset(delta = -tray_fillet)
+    for (c = [0 : Tray_columns - 1], r = [0 : Tray_rows - 1]) if (in_pocket(p, c, r)) {
+        e = in_pocket(p, c + 1, r);
+        n = in_pocket(p, c, r + 1);
+        over = Tray_wall + cell_w / 2;
+        up = Tray_wall + cell_d / 2;
+        translate([-tray_w / 2 + Tray_wall + c * (cell_w + Tray_wall),
+                   -tray_d / 2 + Tray_wall + r * (cell_d + Tray_wall)]) {
+            square([cell_w + (e ? over : 0), cell_d]);
+            if (n) square([cell_w, cell_d + up]);
+            if (e && n && in_pocket(p, c + 1, r + 1)) square([cell_w + over, cell_d + up]);
+        }
+    }
+module tray_pockets_2d() for (p = tray_pockets) if (len(p) == 1) tray_block(p[0]); else tray_shape(p);
 module tray() {
     inset = Wall + Insert_clearance;
     difference() {

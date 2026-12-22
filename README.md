@@ -37,8 +37,8 @@ own items.
 ![An open case with a pocket insert](docs/inside.png)
 
 Or turn on the **lift-out divider tray**: one thin-walled tray that drops in and
-lifts out. Pick the columns and rows, then drag across pockets to join them into
-bigger ones.
+lifts out. Pick the columns and rows, then drag over squares to join them into
+bigger pockets. They can be any shape, such as an L or a T.
 
 ![A lift-out tray with joined pockets](docs/tray.png)
 
