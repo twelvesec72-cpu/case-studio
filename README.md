@@ -12,10 +12,12 @@
 | **39 ready-made pockets** | Batteries, memory cards and handheld games |
 | **One-click fit** | Sizes the whole case around what you put in it |
 | **Stackable bins** | Five vintage shop styles, any mix of sizes, on a bench or a wall |
+| **Slide-along wall strip** | Hang bins anywhere on it, then lock them with a screw |
 | **Screw-top canisters** | Six vintage styles, with lids you can swap |
 | **3 ways to close** | Hinge and latch, hinge only, or press-fit |
 | **12 textures** | Honeycomb to tire tracks, in any size |
 | **Text and logos** | Raised, engraved or two-colour |
+| **Sizes that work** | Too small or too big? It picks the nearest that fits and says why |
 | **No hardware needed** | Print the hinge pins, or use M3 screws |
 
 **[Get started](#get-started)** · **[Printing](#printing)** · **[How it works](#how-it-works)**
@@ -95,11 +97,11 @@ any of the textures above.
 <table>
 <tr>
 <td width="50%"><img src="docs/bins-stack.jpg" alt="Three layers of bins in different widths, stacked"></td>
-<td width="50%"><img src="docs/bins-wall.jpg" alt="Bins hanging on a printed French cleat strip, one of them being lifted off"></td>
+<td width="50%"><img src="docs/bins-wall.jpg" alt="Three bins on one printed French cleat strip, with small lock screw holes inside their backs, one of them being lifted off"></td>
 </tr>
 <tr>
 <td><b>Any size stacks on any other.</b> Every bin covers whole 40 mm squares, so the lugs always line up. Narrow on wide, or wide across several.</td>
-<td><b>Or hang them up.</b> A printed French cleat strip hides inside the back, so bins sit flat on the wall. Or use recessed screw holes.</td>
+<td><b>Or hang them up.</b> Bins hook on anywhere along a printed French cleat strip and slide side to side. The strip hides inside the back, so they sit flat on the wall.</td>
 </tr>
 </table>
 
@@ -113,9 +115,24 @@ to get a plate for each.
 **Inside**, choose a scoop front that lets small parts slide out, or a soft TPU mat. TPU feet
 push into the bottom of either.
 
-> **The bins are new and have not been test-printed.** Download **Fit test** first: a small
-> bin, a nameplate and feet, plus a piece of wall strip if you chose the cleat. Print the bin
-> twice and stack them, then adjust the gaps under **Fit** if needed.
+### On the wall
+
+1. **Print the strip** and screw it to the wall, hook pointing up. Butt strips together for
+   a longer run.
+2. **Snap out the thin fins** in the slot across the bin's back. They only hold it up while
+   it prints.
+3. **Hook the bin on** and slide it where you want it. Lift it 2.5 mm to take it off.
+4. **Lock it, if you like.** Drive a 3 × 6 mm (or #4 × 1/4") countersunk screw through a
+   small hole inside the back, into the strip. A longer screw would reach the wall.
+
+Closed bins and bins with a tall front have no lock holes, because a screwdriver can't reach
+them. The cleat fits its own printed strip, not a standard wooden one. You can also skip it
+and use recessed screw holes straight into the wall.
+
+> **Print the fit test first.** The stacking and the cleat have been test-printed on small
+> bins, but printers vary. **Fit test** is a small bin, a nameplate and feet, plus a piece of
+> wall strip if you chose the cleat. Print the bin twice and stack them, then adjust the gaps
+> under **Fit** if needed.
 
 ## Screw-top canisters
 
@@ -138,9 +155,9 @@ them. They can be 25 to 150 mm wide and 15 to 200 mm deep inside.
 
 The thread is coarse with 45° sides, so both parts print without supports.
 
-> **The canisters are new and have not been test-printed.** Download **Thread test** first:
-> two short rings with your exact thread. If they are stiff, raise **Thread gap**; if they
-> are sloppy, lower it.
+> **Print the thread test first.** The thread has been test-printed and works well, but
+> printers vary. **Thread test** is two short rings with your exact thread. If they are
+> stiff, raise **Thread gap**; if they are sloppy, lower it.
 
 ## A few parts, no supports
 
@@ -161,6 +178,9 @@ The thread is coarse with 45° sides, so both parts print without supports.
 
 Change a setting and the 3D view follows, usually in under a second. Then download one
 part, or everything as a zip.
+
+If a size can't work, it goes back to the nearest one that does, with a note saying why. If
+an option needs more room, the app makes the room and tells you what it changed.
 
 It is one small program, written in Rust. It needs no installer, browser, OpenSCAD,
 Python or internet connection.
@@ -183,10 +203,18 @@ It needs 64-bit Windows 10 or 11. Your settings are kept in
 
 ### Prefer OpenSCAD?
 
-Open `hinged_case.scad` in an
+Open one of these in an
 [OpenSCAD development snapshot](https://openscad.org/downloads.html#snapshots) and use the
-Customizer. It makes the same cases, except that the ready-made items, **Fit case to items**
-and picture tracing are only in the app.
+Customizer:
+
+| File | Makes |
+| --- | --- |
+| `hinged_case.scad` | Cases |
+| `makerworld/bin.scad` | Bins, nameplates, mats and wall strips |
+| `makerworld/canister.scad` | Canisters and lids |
+
+The ready-made items, **Fit case to items** and picture tracing are only in the app.
+`makerworld/case.scad` is the case set up for MakerWorld's customizer.
 
 ### Build it yourself
 
@@ -212,7 +240,7 @@ For a case it also has the hardware list and your design as an OpenSCAD file you
 | Tray | No supports. If it is tight in the base, raise **Gap to the base wall**. |
 | Pins | They lie on a flat side. Use 100% infill, and a brim if they lift. PETG should outlast PLA. |
 | Inlays | Load the inlay together with its lid or base as one object, and give it its own filament. |
-| Bins | No supports. Print the nameplates face up. |
+| Bins | No supports. Print the nameplates face up. With a cleat, snap the fins out of the back afterwards. |
 | Canisters | No supports, layers of 0.2 mm or finer. The lid prints top-down. |
 | Mat and feet | Flexible filament (TPU). |
 | Wall strip | On its back. Fix it with countersunk screws into studs or wall anchors. |
@@ -230,14 +258,16 @@ For a case it also has the hardware list and your design as an OpenSCAD file you
 | --- | --- |
 | `app/` | The app: geometry, item layout, window and 3D view, in Rust. |
 | `app/tests/` | Checks, including every part against OpenSCAD's version of it. |
-| `app/src/bin*.rs` | The bins, which are only in the app. |
-| `app/src/canister*.rs` | The canisters, which are only in the app. |
+| `app/src/bin*.rs` | The bins. |
+| `app/src/canister*.rs` | The canisters. |
 | `hinged_case.scad` | The original case model. The app reads its settings and starting values from here. |
+| `makerworld/` | All three as single OpenSCAD files for MakerWorld, built from `makerworld/src/` by `build.py`. |
 | `case_studio.py`, `case_studio.html`, `logo_tools.py` | Version 1, which ran OpenSCAD behind a web page. The checks still use it. |
 
 Solid geometry is done by [Manifold](https://github.com/elalish/manifold), the same library
 OpenSCAD uses. The case model exists twice, in `hinged_case.scad` and in `app/src/model.rs`, so
-change both, then run the checks from `app/`:
+change both. The bins and canisters exist twice too, in `app/src/` and in `makerworld/src/`.
+Then run the checks from `app/`:
 
 ```
 cargo test --profile fast
@@ -246,9 +276,11 @@ python tests/compare.py
 python tests/logos.py logos
 python tests/logos.py zip
 node tests/layout.js
+python ../makerworld/build.py
+python ../makerworld/check.py
 ```
 
-The Python checks need OpenSCAD, Pillow and NumPy.
+The Python scripts need OpenSCAD, Pillow, NumPy, fontTools, trimesh and manifold3d.
 
 ## License
 
