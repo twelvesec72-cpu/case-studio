@@ -1,7 +1,8 @@
 //! The Canisters tab: its options, its 3D view and its downloads.
 use crate::app::{ask_image, card_size, floating, logo_picker, look_round, status_line};
 use crate::bins::TEXTURES;
-use crate::bins_tab::{mesh, slide, BinsTab, Mesh};
+use crate::bins_tab::{fixed_note, mesh, slide, BinsTab, Mesh, Slide};
+use crate::limits::Note;
 use crate::canister::{Can, Jar, STYLES};
 use crate::look::*;
 use crate::model::Logo;
@@ -72,6 +73,9 @@ fn preview((c, l, open): &Job, cache: &mut Cache) -> Result<Preview, String> {
 
 pub struct CanisterTab {
     pub c: Can,
+    /// The last settings that worked, and what was put right to get there.
+    good: Can,
+    pub warn: Option<Note>,
     pub logo: Option<LogoPick>,
     /// Show the lid lifted off.
     pub lifted: bool,
@@ -120,10 +124,10 @@ impl CanisterTab {
         (viewer.theta, viewer.phi) = (285f32.to_radians(), 34f32.to_radians());
         let (c, logo) = (Can::from_json(&old["canister"]), folder.as_ref().and_then(|f| find_logo(&old["logo"], f, KEPT)));
         let (lifted, on) = (old["lifted"] != false, old["showing"] == true);
-        (CanisterTab { kept: ((c.clone(), logo.clone(), lifted), on), c, logo, lifted, viewer, folder, jobs, send, done, wake, open: HashSet::new(), sent: None, sent_at: Instant::now(),
+        (CanisterTab { kept: ((c.clone(), logo.clone(), lifted), on), c, good: Can::default(), warn: None, logo, lifted, viewer, folder, jobs, send, done, wake, open: HashSet::new(), sent: None, sent_at: Instant::now(),
             busy: 0, refit: false, size: None, holds: 0.0, shrunk: (false, false), shape: vec![], logo_error: String::new(), status: String::new(), error: None, saving: false, kept_at: Instant::now() }, on)
     }
-    pub fn reset(&mut self) { (self.c, self.logo) = (Can::default(), None); self.logo_error.clear(); }
+    pub fn reset(&mut self) { (self.c, self.logo) = (Can::default(), None); self.warn = None; self.logo_error.clear(); }
     pub fn hear(&mut self) {
         while let Ok(d) = self.done.try_recv() {
             match d {
@@ -156,6 +160,10 @@ impl CanisterTab {
     fn job(&self) -> Job { (self.c.clone(), self.logo.clone(), self.lifted) }
     /// Renders and saves what has changed.
     pub fn keep_up(&mut self, ctx: &egui::Context, showing: bool) {
+        if self.c != self.good {
+            self.warn = self.c.settle(&self.good);
+            self.good = self.c.clone();
+        }
         let now = self.job();
         if showing && self.sent.as_ref() != Some(&now) {
             let _ = self.jobs.send(now.clone());
@@ -216,6 +224,17 @@ impl CanisterTab {
         });
         ui.add_space(6.0);
     }
+    fn number(&mut self, ui: &mut Ui, title: &str, name: &'static str, step: f64, unit: &str, hint: &str) {
+        let old = self.c.clone();
+        let mut v = old.num(name);
+        let warn = self.warn.as_ref().filter(|w| w.name.as_deref() == Some(name)).map(|w| w.text.clone());
+        let s = Slide { title, range: Can::range(name), step, unit, hint, warn: warn.as_deref() };
+        if let Some(said) = slide(ui, s, &mut v, |x| { let mut c = old.clone(); c.set_num(name, x); c.check() }) {
+            self.c.set_num(name, v);
+            if self.c.check().is_ok() { self.good = self.c.clone(); }
+            self.warn = said.map(|text| Note { name: Some(name.into()), text });
+        }
+    }
     fn words(ui: &mut Ui, title: &str, v: &mut String) {
         BinsTab::title(ui, title);
         ui.add(egui::TextEdit::singleline(v).hint_text("No text").char_limit(60).margin(vec2(10.0, 6.0)).desired_width(f32::INFINITY))
@@ -249,9 +268,9 @@ impl CanisterTab {
             note(ui, "Any lid fits any container made with the same inside width, wall and thread, so you can swap them after printing too.", MUTED);
         });
         self.section(ui, "size", "Size", size, |me, ui| {
-            slide(ui, "Inside width", &mut me.c.inside, Can::range("inside"), 1.0, " mm", "Across the opening.");
-            slide(ui, "Inside depth", &mut me.c.depth, Can::range("depth"), 1.0, " mm", "From the floor to the rim.");
-            slide(ui, "Wall", &mut me.c.wall, Can::range("wall"), 0.1, " mm", "At the thinnest, under the texture.");
+            me.number(ui, "Inside width", "inside", 1.0, " mm", "Across the opening.");
+            me.number(ui, "Inside depth", "depth", 1.0, " mm", "From the floor to the rim.");
+            me.number(ui, "Wall", "wall", 0.1, " mm", "At the thinnest, under the texture.");
             BinsTab::toggle(ui, "Straight inside", if me.c.straight { "The same width all the way down, so everything tips straight out. Uses more filament." } else { "Off: it is wider below the neck, which holds more and uses less filament." }, &mut me.c.straight);
         });
         self.section(ui, "texture", "Texture", texture, |me, ui| {
@@ -260,7 +279,7 @@ impl CanisterTab {
                 for t in TEXTURES { ui.selectable_value(&mut me.c.texture, t.into(), cap(t)); }
             });
             if me.c.texture == "none" { return; }
-            slide(ui, "Pattern size", &mut me.c.pattern_size, Can::range("pattern_size"), 0.5, " mm", "Stretched very slightly so that it meets itself round the back, with no seam.");
+            me.number(ui, "Pattern size", "pattern_size", 0.5, " mm", "Stretched very slightly so that it meets itself round the back, with no seam.");
             BinsTab::toggle(ui, "On the lid top too", "It keeps clear of the text and logo.", &mut me.c.lid_texture);
         });
         self.section(ui, "text", "Lid text", words, |me, ui| {
@@ -273,7 +292,7 @@ impl CanisterTab {
             egui::ComboBox::from_id_salt("canister font").selected_text(me.c.font.clone()).width(ui.available_width()).show_ui(ui, |ui| {
                 for f in ["Sans Bold", "Sans", "Serif Bold", "Mono Bold"] { ui.selectable_value(&mut me.c.font, f.into(), f); }
             });
-            slide(ui, "Letter height", &mut me.c.letters, Can::range("letters"), 0.5, " mm", if me.shrunk.0 { "Made smaller to fit the lid." } else { "" });
+            me.number(ui, "Letter height", "letters", 0.5, " mm", if me.shrunk.0 { "Made smaller to fit the lid." } else { "" });
             me.finish(ui);
         });
         self.section(ui, "logo", "Lid logo", image, |me, ui| {
@@ -283,14 +302,14 @@ impl CanisterTab {
                 me.pick(move || ask.pick_file());
             }
             if me.logo.is_none() { return; }
-            slide(ui, "Logo width", &mut me.c.logo_size, Can::range("logo_size"), 1.0, " mm", if me.shrunk.1 { "Made smaller to fit the lid." } else { "" });
+            me.number(ui, "Logo width", "logo_size", 1.0, " mm", if me.shrunk.1 { "Made smaller to fit the lid." } else { "" });
             me.finish(ui);
         });
         self.section(ui, "fit", "Thread", fit, |me, ui| {
             note(ui, "A coarse thread with 45° sides, so it prints without supports. Try the thread test first: two quick rings with this same thread.", MUTED);
-            slide(ui, "Thread gap", &mut me.c.gap, Can::range("gap"), 0.05, " mm", "Raise it if the lid is stiff, lower it if it is sloppy.");
-            slide(ui, "Thread size", &mut me.c.pitch, Can::range("pitch"), 0.5, " mm", "From one ridge to the next. Bigger is easier to print and closes in fewer turns.");
-            slide(ui, "Thread length", &mut me.c.turns, Can::range("turns"), 0.5, " turns", "");
+            me.number(ui, "Thread gap", "gap", 0.05, " mm", "Raise it if the lid is stiff, lower it if it is sloppy.");
+            me.number(ui, "Thread size", "pitch", 0.5, " mm", "From one ridge to the next. Bigger is easier to print and closes in fewer turns.");
+            me.number(ui, "Thread length", "turns", 0.5, " turns", "");
         });
     }
     /// How text and logo are made; the same for both.
@@ -322,6 +341,7 @@ impl CanisterTab {
             at = chip(ui, at, "Outside", &format!("{w} mm across × {h} mm high"), false, r, l);
             at = chip(ui, at, "Holds", &format!("{} ml", self.holds.round()), false, r, l);
         }
+        at = fixed_note(ui, at, inner, self.warn.as_ref());
         if let Some(e) = self.error.clone() {
             let top = at.y + if at.x > inner.left() { 39.0 } else { 0.0 };
             ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(pos2(inner.left(), top), vec2(inner.width().min(560.0), 200.0))), |ui| {

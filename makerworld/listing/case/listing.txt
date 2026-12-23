@@ -1,0 +1,31 @@
+TITLE
+Custom Hinged Storage Case - Any Size, Latch or Press Fit
+
+DESCRIPTION
+This is a storage case you can make whatever size you need. Hit Customize, type in the inside dimensions of what has to fit and it builds the rest around that.
+
+The first latch I made for it didn't hold, so I redid it. Now it snaps onto a solid bar that's printed right into the base and there's no extra part there to break.
+
+What you can change:
+- Inside size, or pick Small, Medium, Large or XL
+- Hinge and latch, hinge only, or a press fit lid with no hardware at all
+- Dividers or a lift out tray with its own pockets
+- 12 textures including honeycomb, tread plate, voronoi, topographic and tire tracks with 6 different treads
+- Text on the lid or the sides, raised, engraved or inlaid for a second color
+- Your own logo on the lid from an SVG
+- A color for each part
+
+Hardware:
+The default case (120 x 80 x 50 mm inside) takes 2 M3x30 and 1 M3x25 socket head screws plus 3 M3 nuts. Don't have any? Turn on Printed pins and it makes the pins for you, already cut to length. The press fit version doesn't need anything.
+
+Printing:
+No supports, everything is already laid out the way it should print. 0.2 mm layers work for it. If the hinge pins are too tight raise Pin clearance a little, and if you want a firmer click on the latch raise Latch snap.
+
+Bigger sizes won't fit on one plate, so use the Part menu to print the base, lid and latch one at a time. Tray and insert are in there too.
+
+To add a logo turn on Use logo and upload your SVG where it says default.svg.
+
+If you make one post a picture, I'd like to see what you put in it.
+
+TAGS
+storage box, case, customizable, parametric, hinged box, latch, organizer, toolbox, tray, OpenSCAD

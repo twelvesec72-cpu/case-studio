@@ -3,6 +3,7 @@
 //! Both threads come from one tooth shape, 45 degrees on either side, so they
 //! print without supports: the body upright and the lid on its top. The lid is
 //! as wide as the body and closes against its shoulder.
+use crate::limits::{self, Note};
 use crate::model::Logo;
 use crate::params::{self, P};
 use crate::solid::*;
@@ -48,6 +49,19 @@ settings! { Can
 }
 impl Can {
     fn tidy(&mut self) {}
+    pub fn check(&self) -> Result<(), String> { Jar::new(self.clone(), None).check() }
+    /// Puts right what does not work, after a change from `old`, which did.
+    pub fn settle(&mut self, old: &Can) -> Option<Note> {
+        let msg = self.check().err()?;
+        if let Some(n) = self.one_number(old).filter(|_| old.check().is_ok()) {
+            let with = |x| { let mut c = old.clone(); c.set_num(n, x); c.check() };
+            let (v, text) = limits::nearest(self.num(n), old.num(n), Can::range(n), 2, if n == "turns" { " turns" } else { " mm" }, with);
+            self.set_num(n, v);
+            return text.map(|text| Note { name: Some(n.into()), text });
+        }
+        self.depth = Jar::new(self.clone(), None).shallowest().ceil();
+        Some(Note { name: None, text: format!("{} “Inside depth” is now {} mm.", limits::why(&msg), g6(self.depth)) })
+    }
     /// The lid's style. Styles only change the outside, so any lid fits any
     /// container of the same width, wall and thread.
     pub fn lid(&self) -> &str { if self.lid_style == "match" { &self.style } else { &self.lid_style } }
@@ -114,8 +128,9 @@ impl Jar {
     pub fn size(&self) -> [f64; 2] { [2.0 * self.lid_outline(self.n()).bounds_far().max(self.outer() + self.proud()), self.shoulder() + self.lid_high()] }
     /// What it holds, in millilitres, below the lid.
     pub fn holds(&self) -> f64 { self.cavity(self.n()).intersection(&cylinder(self.outer(), self.shoulder() + self.neck(), 64)).volume() / 1000.0 }
+    fn shallowest(&self) -> f64 { self.neck() + 9.0 }
     pub fn check(&self) -> Result<(), String> {
-        let low = self.neck() + 9.0;
+        let low = self.shallowest();
         if self.c.depth < low - 1e-9 { return Err(format!("This is too shallow for its thread. Raise “Inside depth” to {} mm, or lower “Thread length”.", g6(low))); }
         Ok(())
     }

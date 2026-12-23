@@ -1,6 +1,7 @@
 //! The Bins tab: its options, its 3D view and its downloads.
 use crate::app::{card_size, floating, look_round, status_line};
 use crate::bins::{DESIGNS, Bin, LIFT, STRIP_DOWN, PLATE_T, STYLES, TEXTURES, UNIT};
+use crate::limits::{self, Note};
 use crate::look::*;
 use crate::settings::cap;
 use crate::solid::{g6, M};
@@ -75,24 +76,53 @@ fn preview(b: &Bin, stacked: bool) -> Result<Preview, String> {
     Ok(Preview { meshes: meshes.into_iter().flatten().filter(|m| !m.data.is_empty()).collect(), size: b.size(), shrunk: b.shrunk(), took: t.elapsed() })
 }
 
-/// A number with its slider.
-pub(crate) fn slide(ui: &mut Ui, title: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, step: f64, unit: &str, hint: &str) {
+/// What a slider needs to know about its number.
+pub(crate) struct Slide<'a> { pub title: &'a str, pub range: std::ops::RangeInclusive<f64>, pub step: f64, pub unit: &'a str, pub hint: &'a str, pub warn: Option<&'a str> }
+/// A number with its slider. It only takes values that work; if it was moved, the
+/// answer says what was wrong with the value asked for, if anything.
+pub(crate) fn slide(ui: &mut Ui, s: Slide, v: &mut f64, check: impl Fn(f64) -> Result<(), String>) -> Option<Option<String>> {
+    let Slide { title, range, step, unit, hint, warn } = s;
     ui.add_space(6.0);
     let l = ui.label(RichText::new(title).font(bold(13.5)));
     let digits = if step >= 1.0 { 0 } else if step >= 0.1 { 1 } else { 2 };
-    let mut x = *v;
+    let (old, mut moved) = (*v, None);
+    let mut x = old;
+    let mut limit = |x: &mut f64| if limits::round_to(*x, digits) != old {
+        let (y, said) = limits::nearest(*x, old, range.clone(), digits, unit, &check);
+        *x = y;
+        moved = Some(said);
+    };
     ui.horizontal(|ui| {
         ui.spacing_mut().slider_width = ui.available_width() - 100.0;
         ui.add(egui::Slider::new(&mut x, range.clone()).step_by(step).show_value(false)).labelled_by(l.id);
-        let n = egui::DragValue::new(&mut x).speed(step * 0.25).range(range).fixed_decimals(digits).update_while_editing(false).suffix(unit);
+        limit(&mut x);
+        let was = x;
+        let n = egui::DragValue::new(&mut x).speed(step * 0.25).fixed_decimals(digits).update_while_editing(false).suffix(unit);
         ui.add_sized([88.0, 28.0], n).labelled_by(l.id);
+        if x != was { limit(&mut x); }
     });
-    *v = format!("{x:.digits$}").parse().unwrap_or(x);
+    *v = limits::round_to(x, digits);
+    if let Some(w) = warn { note(ui, w, DANGER); }
     if !hint.is_empty() { note(ui, hint, MUTED); }
+    moved
+}
+
+/// Says what was changed to make a design work. Where the next thing below it goes.
+pub(crate) fn fixed_note(ui: &mut Ui, at: egui::Pos2, inner: Rect, warn: Option<&Note>) -> egui::Pos2 {
+    let Some(n) = warn.filter(|n| n.name.is_none()) else { return at };
+    let top = at.y + if at.x > inner.left() { 39.0 } else { 0.0 };
+    let r = ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(pos2(inner.left(), top), vec2(inner.width().min(560.0), 200.0))), |ui| {
+        egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, ACCENT)).corner_radius(10).inner_margin(12)
+            .show(ui, |ui| ui.add(egui::Label::new(RichText::new(&n.text).size(13.0).color(INK)).wrap())).response.rect
+    }).inner;
+    pos2(inner.left(), r.bottom() + 8.0)
 }
 
 pub struct BinsTab {
     pub b: Bin,
+    /// The last settings that worked, and what was put right to get there.
+    good: Bin,
+    pub warn: Option<Note>,
     pub stacked: bool,
     pub viewer: Viewer,
     folder: Option<PathBuf>,
@@ -132,10 +162,10 @@ impl BinsTab {
         let mut viewer = Viewer::new(cc.wgpu_render_state.clone());
         (viewer.theta, viewer.phi) = (296f32.to_radians(), 25f32.to_radians());
         let on = old["showing"] == true;
-        (BinsTab { b: Bin::from_json(&old["bin"]), stacked: old["stacked"] == true, viewer, folder, jobs, send, done, wake, open: HashSet::new(), sent: None, sent_at: Instant::now(),
+        (BinsTab { b: Bin::from_json(&old["bin"]), good: Bin::default(), warn: None, stacked: old["stacked"] == true, viewer, folder, jobs, send, done, wake, open: HashSet::new(), sent: None, sent_at: Instant::now(),
             busy: 0, refit: false, size: None, shrunk: vec![], status: String::new(), error: None, saving: false, kept: old, kept_at: Instant::now() }, on)
     }
-    pub fn reset(&mut self) { self.b = Bin::default(); }
+    pub fn reset(&mut self) { self.b = Bin::default(); self.warn = None; }
     pub fn hear(&mut self) {
         while let Ok(d) = self.done.try_recv() {
             match d {
@@ -165,6 +195,10 @@ impl BinsTab {
     }
     /// Renders and saves what has changed.
     pub fn keep_up(&mut self, ctx: &egui::Context, showing: bool) {
+        if self.b != self.good {
+            self.warn = self.b.settle(&self.good);
+            self.good = self.b.clone();
+        }
         let now = (self.b.clone(), self.stacked);
         if showing && self.sent.as_ref() != Some(&now) {
             let _ = self.jobs.send(now.clone());
@@ -189,12 +223,15 @@ impl BinsTab {
 
     // ---------------------------------------------------------- options ---
     fn number(&mut self, ui: &mut Ui, title: &str, name: &'static str, step: f64, unit: &str, hint: &str) {
-        let v = match name {
-            "wide" => &mut self.b.wide, "deep" => &mut self.b.deep, "height" => &mut self.b.height, "front_height" => &mut self.b.front_height,
-            "wall" => &mut self.b.wall, "pattern_size" => &mut self.b.pattern_size, "plate_height" => &mut self.b.plate_height, "letters" => &mut self.b.letters,
-            "mat_thick" => &mut self.b.mat_thick, "stack_gap" => &mut self.b.stack_gap, "plate_gap" => &mut self.b.plate_gap, "rail" => &mut self.b.rail, "scoop_size" => &mut self.b.scoop_size, "screw" => &mut self.b.screw, _ => &mut self.b.mat_gap,
-        };
-        slide(ui, title, v, Bin::range(name), step, unit, hint);
+        let old = self.b.clone();
+        let mut v = old.num(name);
+        let warn = self.warn.as_ref().filter(|w| w.name.as_deref() == Some(name)).map(|w| w.text.clone());
+        let s = Slide { title, range: Bin::range(name), step, unit, hint, warn: warn.as_deref() };
+        if let Some(said) = slide(ui, s, &mut v, |x| { let mut b = old.clone(); b.set_num(name, x); b.check() }) {
+            self.b.set_num(name, v);
+            if self.b.check().is_ok() { self.good = self.b.clone(); }
+            self.warn = said.map(|text| Note { name: Some(name.into()), text });
+        }
     }
     pub(crate) fn title(ui: &mut Ui, text: &str) { ui.add_space(6.0); ui.label(RichText::new(text).font(bold(13.5))); }
     pub(crate) fn toggle(ui: &mut Ui, text: &str, hint: &str, on: &mut bool) {
@@ -315,12 +352,16 @@ impl BinsTab {
             // A new strip starts as long as the bin.
             if me.b.cleat() && was != "cleat" { me.b.rail = me.b.wide; }
             note(ui, match me.b.mount.as_str() {
-                "cleat" => "A printed strip screws to the wall and bins drop onto its hooks. Any size fits any strip, and bins lift off again.",
+                "cleat" => "A printed strip screws to the wall and bins hook on anywhere along it. Slide them to where you want them, or lift them off.",
                 "screws" => "Countersunk holes through the back, high enough to reach over the front with a screwdriver.",
                 _ => "For bins that stand on a bench or shelf.",
             }, MUTED);
             if me.b.cleat() {
                 me.number(ui, "Strip length", "rail", 1.0, " sq", &format!("{} mm. Butt strips together for a longer run.", g6(me.b.rail * UNIT)));
+                note(ui, "Snap the thin fins out of the slot in the back before hanging. They only hold up its lip while it prints.", MUTED);
+                if me.b.locks() { note(ui, "To lock a bin in place, drive a 3 x 6 mm (or #4 x 1/4\") countersunk screw through either small hole inside the back, into the strip.", MUTED); }
+                else if me.b.open() { note(ui, format!("No lock screw holes: a screwdriver can't get over the front. They come back at a “Height” of {} mm, or with a lower front.", g6(me.b.lock_from().ceil())), MUTED); }
+                else { note(ui, "No lock screw holes: a screwdriver can't reach the back of a closed bin.", MUTED); }
                 note(ui, format!("The top of a bin comes {} mm above the bottom edge of the strip. Lift it {LIFT} mm to take it off.", g6(STRIP_DOWN)), MUTED);
             }
             if me.b.mounted() {
@@ -357,6 +398,7 @@ impl BinsTab {
                 at = chip(ui, at, "On top", &if n > 1 { format!("{n} bins, one square wide") } else { "another the same size".into() }, false, r, l);
             }
         }
+        at = fixed_note(ui, at, inner, self.warn.as_ref());
         if let Some(e) = self.error.clone() {
             let top = at.y + if at.x > inner.left() { 39.0 } else { 0.0 };
             ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(pos2(inner.left(), top), vec2(inner.width().min(560.0), 200.0))), |ui| {

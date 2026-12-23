@@ -107,7 +107,10 @@ fn in_pocket(p: &[[i64; 4]], c: i64, r: i64) -> bool {
 }
 
 impl Model {
-    pub fn new(vals: &Vals, logo_art: Option<Arc<Logo>>) -> Self {
+    pub fn new(vals: &Vals, logo_art: Option<Arc<Logo>>) -> Self { Self::with(vals, logo_art, true) }
+    /// Only good for `check`: the slow part, laying out the pattern, is left out.
+    pub fn quick(vals: &Vals, logo_art: Option<Arc<Logo>>) -> Self { Self::with(vals, logo_art, false) }
+    fn with(vals: &Vals, logo_art: Option<Arc<Logo>>, cells: bool) -> Self {
         let p = P::new(vals);
         let fnn = p.Resolution.max(3.0) as usize;
         let (wi, di, hi) = (p.Inner_width, p.Inner_depth, p.Inner_height);
@@ -220,7 +223,7 @@ impl Model {
         let side_box = |face: &str| mark(text_side && p.Text_face == face, 0.0, side_zc - base_zc, &text);
         let with = |a: &[[f64; 4]], b: Option<[f64; 4]>| a.iter().copied().chain(b).collect::<Vec<_>>();
         let pan = |on: bool, id: i64, w: f64, h: f64, rr: f64, zc: f64, boxes: Vec<[f64; 4]>|
-            texture::panel(&p, on && patterned, id, w, h, rr, zc, boxes);
+            texture::panel(&p, on && patterned && cells, id, w, h, rr, zc, boxes);
         let pans = Pans {
             right_base: pan(p.Texture_ends, 1, end_w, base_h, 0.0, base_zc, with(&[], side_box("right end"))),
             left_base: pan(p.Texture_ends, 1, end_w, base_h, 0.0, base_zc, with(&[], side_box("left end"))),
@@ -256,12 +259,16 @@ impl Model {
     }
 
     /// What is wrong with the design, in words, if anything is.
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), String> { self.problem().map_or(Ok(()), |p| Err(p.1)) }
+    /// The same, and which rule it breaks. `limits::CURES` is in this order.
+    pub fn problem(&self) -> Option<(usize, String)> { self.rules().err() }
+    fn rules(&self) -> Result<(), (usize, String)> {
         let p = &self.p;
         let up = |x: f64| g6((x * 10.0).ceil() / 10.0);
         let (nh, nl) = (self.nh as f64, self.nl as f64);
         let pd = p.Pattern_depth;
-        let need = |ok: bool, msg: String| if ok { Ok(()) } else { Err(msg) };
+        let mut rule = 0;
+        let mut need = |ok: bool, msg: String| { rule += 1; if ok { Ok(()) } else { Err((rule - 1, msg)) } };
         need(nh == 0.0 || self.hb >= self.web + 1.0, format!("Base is only {} mm tall; the hinge needs {}. Raise Inner_height or lower Lid_height.", g6(self.hb), up(self.web + 1.0)))?;
         need(nl == 0.0 || self.z_bar >= self.webp + 1.0, format!("Base is only {} mm tall; the latch needs {}. Raise Inner_height, or lower Lid_height or Latch_drop.", g6(self.hb), up(p.Latch_drop + self.webp + 1.0)))?;
         let cell = self.cell_w.min(self.cell_d);

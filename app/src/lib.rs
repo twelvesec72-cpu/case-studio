@@ -9,6 +9,7 @@ pub mod canister_tab;
 pub mod export;
 pub mod grid;
 pub mod items;
+pub mod limits;
 pub mod logo;
 pub mod look;
 pub mod model;

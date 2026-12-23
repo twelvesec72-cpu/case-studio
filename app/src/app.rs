@@ -1,18 +1,21 @@
 //! The window: options on the left, the case on the right.
-use crate::bins_tab::BinsTab;
+use crate::bins_tab::{fixed_note, BinsTab};
 use crate::canister_tab::CanisterTab;
 use crate::grid::Board;
 use crate::items::{self, Item, Layout, GROUPS};
+use crate::limits::{self, digits, round_to as tidy, Note};
+use crate::logo;
 use crate::look::{self, *};
 use crate::params::{self, Kind, Pocket};
 use crate::settings::{self, cap, label, unit, LogoPick, Settings, SECTIONS, SUB};
 use crate::tray::{self, Square};
 use crate::viewer::Viewer;
 use crate::worker::{Done, Job, Worker};
-use crate::model::Info;
+use crate::model::{Info, Logo};
 use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout as Flow, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, Role};
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const LICENCES: &str = include_str!("../assets/licences.txt");
@@ -26,6 +29,11 @@ pub enum Tab { Cases, Bins, Canisters }
 
 pub struct App {
     pub s: Settings,
+    /// The last settings that worked, and what was put right to get there.
+    good: Settings,
+    pub warn: Option<Note>,
+    /// The logo's outline, which has to fit too.
+    art: Option<(LogoPick, Option<Arc<Logo>>)>,
     pub bins: BinsTab,
     pub cans: CanisterTab,
     pub tab: Tab,
@@ -75,13 +83,6 @@ fn friendly(msg: &str) -> String {
     }
     out
 }
-/// A number to the option's own precision, so 2.4 stays 2.4.
-fn tidy(v: f64, digits: usize) -> f64 {
-    format!("{v:.digits$}").parse().unwrap_or(v)
-}
-fn digits(step: f64) -> usize {
-    step.to_string().split_once('.').map_or(0, |d| d.1.len())
-}
 
 impl App {
     /// `folder` is where settings are kept; None forgets them.
@@ -93,7 +94,7 @@ impl App {
         let (cans, on_cans) = CanisterTab::new(cc, folder.clone());
         let tab = if on_bins { Tab::Bins } else if on_cans { Tab::Canisters } else { Tab::Cases };
         App {
-            bins, cans, tab,
+            bins, cans, tab, good: Settings::default(), warn: None, art: None,
             viewer: Viewer::new(cc.wgpu_render_state.clone()),
             worker: Worker::new(move || ctx.request_repaint()),
             folder, save_to: None, open: HashSet::new(), more: HashSet::new(),
@@ -166,11 +167,31 @@ impl App {
             }
         }
     }
+    fn art(&mut self) -> Option<Arc<Logo>> {
+        let l = self.s.logo.as_ref()?;
+        // One that cannot be traced says so when it is rendered.
+        if self.art.as_ref().is_none_or(|a| a.0 != *l) { self.art = Some((l.clone(), logo::load(&l.data, l.threshold, l.invert).ok().map(Arc::new))); }
+        self.art.as_ref().and_then(|a| a.1.clone())
+    }
+    /// Sets a number, or the nearest to it that works.
+    fn set_number(&mut self, name: &'static str, asked: f64) -> f64 {
+        let art = self.art();
+        let (v, said) = limits::case_number(&self.s, name, asked, &art);
+        self.s.set(name, v);
+        if limits::problem(&self.s, &art).is_none() { self.good = self.s.clone(); }
+        self.warn = said.map(|t| Note { name: Some(name.into()), text: friendly(&t) });
+        v
+    }
     fn resize(&mut self, to: [f64; 4]) {
         for (n, x) in SIZES.iter().zip(to) { self.s.set(n, x); }
     }
     /// Renders and saves what has changed.
     fn keep_up(&mut self, ctx: &egui::Context) {
+        if (Settings { open: self.good.open, ..self.s.clone() }) != self.good {
+            let art = self.art();
+            self.warn = limits::settle_case(&self.good, &mut self.s, &art).map(|n| Note { text: friendly(&n.text), ..n });
+            self.good = self.s.clone();
+        }
         // The lid's angle changes the view, not the parts.
         let now = Settings { open: 0.0, ..self.s.clone() };
         if self.sent.as_ref() != Some(&now) {
@@ -202,7 +223,7 @@ impl App {
                     if ui.add(quiet("Reset all")).on_hover_text("Puts every option on this tab back to its starting value").clicked() {
                         match self.tab { Tab::Bins => return self.bins.reset(), Tab::Canisters => return self.cans.reset(), Tab::Cases => {} }
                         self.s = Settings { open: self.s.open, ..Settings::default() };
-                        (self.tray_sel, self.fitted, self.fit_note) = (None, None, "");
+                        (self.tray_sel, self.fitted, self.fit_note, self.warn) = (None, None, "", None);
                         self.logo_error.clear();
                     }
                     if ui.add(quiet("Licences")).clicked() { self.licences = true; }
@@ -295,6 +316,7 @@ impl App {
         }
     }
     fn hint(&self, ui: &mut Ui, name: &str) {
+        if let Some(w) = self.warn.as_ref().filter(|w| w.name.as_deref() == Some(name)) { note(ui, w.text.as_str(), DANGER); }
         let h = self.s.hint(name);
         if !h.is_empty() { note(ui, h, MUTED); }
     }
@@ -327,27 +349,26 @@ impl App {
             Kind::Num { min, max, step } => {
                 let l = self.head(ui, &text);
                 let (d, mut v) = (digits(*step), self.s.num(name));
-                let was = v;
                 ui.horizontal(|ui| {
                     if let (Some(a), Some(b)) = (min, max) {
                         ui.spacing_mut().slider_width = ui.available_width() - 96.0;
                         ui.add(egui::Slider::new(&mut v, *a..=*b).step_by(*step).show_value(false)).labelled_by(l.id);
+                        if tidy(v, d) != self.s.num(name) { v = self.set_number(name, v); }
                     }
+                    let was = v;
                     let u = unit(name);
                     let mut n = egui::DragValue::new(&mut v).speed(step * 0.25).fixed_decimals(d).update_while_editing(false).min_size(vec2(84.0, 28.0));
                     if !u.is_empty() { n = n.suffix(if u == "°" { "°".into() } else { format!(" {u}") }); }
-                    if let (Some(a), Some(b)) = (min, max) { n = n.range(*a..=*b); }
                     ui.add_sized([84.0, 28.0], n).labelled_by(l.id);
+                    if v != was { self.set_number(name, v); }
                 });
-                v = tidy(v, d);
-                if v != was { self.s.set(name, v); }
             }
             Kind::NumChoice(c) => {
                 let l = self.head(ui, &text);
                 let v = self.s.num(name);
                 let shown = c.iter().find(|o| o.0 == v).map_or(String::new(), |o| cap(&o.1));
                 egui::ComboBox::from_id_salt("c").selected_text(shown).width(ui.available_width()).show_ui(ui, |ui| {
-                    for (x, t) in c { if ui.selectable_label(*x == v, cap(t)).clicked() { self.s.set(name, *x); } }
+                    for (x, t) in c { if ui.selectable_label(*x == v, cap(t)).clicked() { self.set_number(name, *x); } }
                 }).response.labelled_by(l.id);
             }
             Kind::Choice(c) => {
@@ -660,6 +681,7 @@ impl App {
                 if !t.is_empty() { at = chip(ui, at, n, &t, warn, right, left); }
             }
         }
+        at = fixed_note(ui, at, inner, self.warn.as_ref());
         if let Some(e) = &self.error {
             let top = at.y + if at.x > left { 39.0 } else { 0.0 };
             let area = Rect::from_min_size(pos2(left, top), vec2(inner.width().min(560.0), 200.0));

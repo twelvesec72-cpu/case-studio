@@ -1,0 +1,32 @@
+TITLE
+Vintage Garage Stackable Parts Bins - Custom Size and Labels
+
+DESCRIPTION
+Stackable parts bins with an old auto shop look. I wanted something for the garage that didn't look like every other plastic bin, so these come in stamped steel, riveted plate, fuel can, hot rod and service station styles. There's a plain one too that takes any of 12 textures.
+
+Everything is built on 40 mm squares and the interlock is spaced evenly, so different size bins stack on each other. You can put two small ones on top of a wide one, or stagger them however you want.
+
+What you can change:
+- Size, from 1 x 1 up to 6 x 6 squares and up to 150 mm tall
+- Nameplates that slide in so you can swap them later, or built right into the bin
+- 6 nameplate designs. Separate the names with commas and it makes a plate for each one
+- Open or closed front
+- Scoop front, so small parts slide right out
+- TPU mat for the bottom and push in TPU feet
+- French cleat or screw holes to hang them on a wall
+- Colors for the bin, plate and lettering
+
+Print this first:
+Set Make to stacking test. It's two small bins and a nameplate, so you can check the fit on your printer before doing a whole wall of them. If they're too tight raise Stacking gap, and Plate gap does the same for the nameplate.
+
+Printing:
+No supports. 0.2 mm layers work for it. The mat and feet are meant for TPU, and you can leave them out if you don't want them. If you pick the scoop front it takes the place of the mat.
+
+For the wall mount pick french cleat, then set Make to wall strip to get the piece that screws to the wall. The bins hook on anywhere along it and slide side to side. There are a few thin fins in the slot on the back that hold it up while it prints, just snap those out with pliers before you hang it. If you want a bin to stay put, there are two small holes inside the back so you can run a 3 x 6 mm countersunk screw right into the strip and lock it. Closed bins and ones with a really tall front don't get the holes since you can't reach them with a screwdriver.
+
+If you're stacking small bins on a wide one with no dividers, line them up so the joint between two small bins isn't out over the middle with nothing under it, or just leave the dividers on.
+
+Post a picture if you make a set, I'd like to see them.
+
+TAGS
+stackable bins, parts bin, garage, workshop, organizer, french cleat, nameplate, vintage, customizable, parametric, hardware storage

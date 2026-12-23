@@ -46,6 +46,19 @@ fn click(h: &mut H, role: Role, name: &str) {
     h.get_by_role_and_label(role, name).click();
     settle(h);
 }
+/// Types into a number box and presses Enter.
+fn type_in(h: &mut H, which: usize, text: &str) {
+    let at = h.get_all_by_role(Role::SpinButton).nth(which).unwrap().rect().center();
+    h.hover_at(at);
+    h.drag_at(at);
+    h.drop_at(at);
+    h.run_steps(3);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.event(egui::Event::Text(text.into()));
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    settle(h);
+}
 fn section(h: &mut H, name: &str) { click(h, Role::DisclosureTriangle, name); }
 fn seen(h: &H, name: &str) -> bool { h.query_all_by_label(name).next().is_some() }
 fn no_error(h: &H) { assert_eq!(h.state().error, None); }
@@ -184,9 +197,37 @@ fn problems() {
     let mut h = start(None, [1440.0, 920.0]);
     h.state_mut().s.set("Inner_height", 20.0);
     settle(&mut h);
-    let e = h.state().error.clone().unwrap();
-    assert!(e.contains("“Inside height”") && !e.contains('_'), "{e}");
-    shot(&mut h, "error");
+    let low = h.state().s.num("Inner_height");
+    let w = h.state().warn.clone().unwrap();
+    assert!(low > 20.0 && low < 50.0 && w.name.as_deref() == Some("Inner_height"), "{low}");
+    assert!(w.text.starts_with(&format!("Too small. {low} mm is the smallest that works here.")) && !w.text.contains('_'), "{}", w.text);
+    no_error(&h);
+    // Typed: the box goes back to what works, and says so. The next good size clears it.
+    section(&mut h, "Size");
+    type_in(&mut h, 2, "5");
+    assert_eq!(h.state().s.num("Inner_height"), low);
+    assert!(h.query_by_label_contains("Too small.").is_some());
+    shot(&mut h, "too-small");
+    type_in(&mut h, 2, "9999");
+    assert_eq!(h.state().s.num("Inner_height"), 250.0);
+    assert!(h.query_by_label_contains("Too big. 250 mm is the largest there is.").is_some());
+    type_in(&mut h, 2, "60");
+    assert!(h.state().warn.is_none() && h.query_by_label_contains("Too big").is_none());
+    section(&mut h, "Size");
+    // A switch that needs more room gets it.
+    h.state_mut().s.set("Inner_height", low);
+    settle(&mut h);
+    h.state_mut().s.set("Lid_height", 14.5);
+    settle(&mut h);
+    h.state_mut().s.set("Texture", "none");
+    h.state_mut().s.set("Lid_style", "press-fit");
+    h.state_mut().s.set("Wall", 1.6);
+    h.state_mut().s.set("Snap_bead", 0.6);
+    settle(&mut h);
+    let w = h.state().warn.clone().unwrap();
+    assert!(w.name.is_none() && w.text.contains("” is now") && !w.text.contains("““"), "{}", w.text);
+    shot(&mut h, "made-room");
+    no_error(&h);
     h.state_mut().s.set("Inner_height", 50.0);
     settle(&mut h);
     no_error(&h);
@@ -319,11 +360,19 @@ fn bins_tab() {
     let mut inside: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().unwrap().to_string()).collect();
     inside.sort();
     assert_eq!(inside, ["README.txt", "bin.stl", "feet.stl", "letters.stl", "mat.stl", "nameplates.stl"]);
-    // A design that cannot work says so in words.
-    h.state_mut().bins.b.height = 25.0;
+    // A size that cannot work goes to the nearest that does, and says so.
+    section(&mut h, "Size");
+    type_in(&mut h, 2, "10");
+    assert_eq!(h.state().bins.b.height, 30.0);
+    assert!(h.query_by_label_contains("Too small. 30 mm is the smallest that works here. The sides must be").is_some());
+    shot(&mut h, "bins-too-small");
+    section(&mut h, "Size");
+    h.state_mut().bins.b.mount = "screws".into();
     settle(&mut h);
-    assert!(h.state().bins.error.as_ref().unwrap().contains("“Height”"));
-    shot(&mut h, "bins-error");
+    assert_eq!(h.state().bins.b.height, 40.0);
+    assert!(h.query_by_label_contains("“Height” is now 40 mm.").is_some());
+    shot(&mut h, "bins-made-room");
+    h.state_mut().bins.b.mount = "none".into();
     h.state_mut().bins.b.height = 60.0;
     settle(&mut h);
     assert_eq!(h.state().bins.error, None);
@@ -548,10 +597,10 @@ fn canisters_tab() {
     };
     assert_eq!(names("canister_50x45.zip"), ["README.txt", "body.stl", "inlay.stl", "lid.stl"]);
     assert_eq!(names("canister_thread_test.zip"), ["README.txt", "test_lid.stl", "test_neck.stl"]);
-    // What cannot work says so in words.
+    // Too shallow for its thread: as shallow as it can be, and says so.
     h.state_mut().cans.c.depth = 15.0;
     settle(&mut h);
-    assert!(h.state().cans.error.as_ref().unwrap().contains("“Inside depth”"));
+    assert_eq!((h.state().cans.c.depth, h.state().cans.warn.is_some()), (18.5, true));
     h.state_mut().cans.c.depth = 60.0;
     click(&mut h, Role::CheckBox, "Lid off");
     assert_eq!(h.state().cans.error, None);

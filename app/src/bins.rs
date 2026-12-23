@@ -5,6 +5,7 @@
 //! distance from a grid line, and the underside has sockets for them along all
 //! four sides of every square it covers. So it makes no difference how the
 //! squares below are divided into bins.
+use crate::limits::{self, Note};
 use crate::params::{self, P};
 use crate::solid::*;
 use crate::{stl, text, texture};
@@ -105,6 +106,29 @@ impl Bin {
         if self.front_top() < low { return Err(format!("The front is too low for its nameplate. Raise “Front height” to {} mm, or lower “Nameplate height”.", g6(low))); }
         if self.open() && self.height < self.front_height + 8.0 { return Err(format!("The sides must be at least 8 mm taller than the front. Raise “Height” to {} mm, or lower “Front height”.", g6(self.front_height + 8.0))); }
         self.check_mount()
+    }
+    /// Puts right what does not work, after a change from `old`, which did.
+    pub fn settle(&mut self, old: &Bin) -> Option<Note> {
+        let msg = self.check().err()?;
+        if let Some(n) = self.one_number(old).filter(|_| old.check().is_ok()) {
+            let with = |x| { let mut b = old.clone(); b.set_num(n, x); b.check() };
+            let (v, text) = limits::nearest(self.num(n), old.num(n), Bin::range(n), 2, " mm", with);
+            self.set_num(n, v);
+            return text.map(|text| Note { name: Some(n.into()), text });
+        }
+        let before = self.clone();
+        let mut did = Vec::new();
+        if self.screws() && !self.open() {
+            // Whichever was chosen last stays.
+            if old.screws() { self.mount = "none".into(); did.push("The screw holes are off.".into()); } else { self.front = "open".into(); did.push("The front is now open.".to_string()); }
+        }
+        let low = 4.0 + if self.plate == "none" { 4.0 } else { self.plate_height };
+        if self.open() { self.front_height = self.front_height.max(low); }
+        self.height = self.height.max(self.lowest().max(if self.open() { 0.0 } else { low }).ceil());
+        for (n, t) in [("front_height", "Front height"), ("height", "Height")] {
+            if self.num(n) != before.num(n) { did.push(format!("“{t}” is now {} mm.", g6(self.num(n)))); }
+        }
+        Some(Note { name: None, text: format!("{} {}", limits::why(&msg), did.join(" ")) })
     }
     /// The names, one for each plate.
     pub fn labels(&self) -> Vec<String> {
@@ -418,6 +442,7 @@ impl Bin {
                     if part == "letters" { art } else { plate }.translate(0.0, -(i as f64) * step, 0.0)
                 }).collect::<Vec<_>>())
             }
+            "bin" if self.cleat() => self.body().union(&self.fins()),
             "cleat" => self.strip(),
             "mat" => self.mat_flat(),
             "feet" => union(&(0..4).map(|i| Self::foot().translate((i % 2) as f64 * 14.0, (i / 2) as f64 * 14.0, 0.0)).collect::<Vec<_>>()),
@@ -433,7 +458,7 @@ impl Bin {
     }
     /// The smallest bin that proves the fits: print two and stack them.
     pub fn test_piece(&self) -> Bin {
-        Bin { wide: 1.0, deep: 1.0, height: 30.0, front_height: 20.0, plate_height: self.plate_height.min(14.0), texture: "none".into(), front: "open".into(),
+        Bin { wide: 1.0, deep: 1.0, height: if self.cleat() { 40.0 } else { 30.0 }, front_height: 20.0, plate_height: self.plate_height.min(14.0), texture: "none".into(), front: "open".into(),
             rail: 1.0, mount: if self.cleat() { "cleat" } else { "none" }.into(),
             scoop: false, names: self.labels().first().cloned().unwrap_or_default(), ..self.clone() }
     }
@@ -459,16 +484,20 @@ impl Bin {
                 "letters" => "the lettering, in its own filament: load it together with the part it belongs to, as one object",
                 "mat" => "flexible filament (TPU). Lay it in the bin",
                 "feet" => "flexible filament (TPU). Push the plugs into the four holes underneath",
-                "cleat" => "on its back. Screw it to the wall, hooks pointing up, and drop the bins on",
+                "cleat" => "on its back. Screw it to the wall, hook pointing up, and drop the bins on anywhere",
                 _ => "upright",
             }));
         }
         t.extend([String::new(), format!("Any bin made with the same {UNIT} mm squares stacks on any other. A narrower bin"), "needs a support under its inner side: keep \"Support for smaller bins\" on for".into(),
             "the wider bin below it. Behind a sloped front, smaller bins go at the back.".into()]);
         if self.cleat() {
+            t.extend([String::new(), "Before hanging: snap the thin fins out of the slot across the back of the bin with".into(),
+                "pliers. They only hold up its lip while it prints. Trim any stubs flush.".into()]);
             t.extend([String::new(), format!("Hanging: the top of a bin comes {} mm above the bottom edge of its strip. Lift a bin {LIFT} mm to take it off.", g6(STRIP_DOWN)),
-                "Strips can be butted together. For rows that also stack, set the strips one bin height apart and hang the".into(),
+                "Bins go on at any position and slide along. Strips can be butted together. For rows that also stack, set the strips one bin height apart and hang the".into(),
                 format!("bottom row first. Screws: {} mm, countersunk, into studs or wall anchors.", g6(self.screw - 0.2))]);
+            if self.locks() { t.extend([String::new(), "Locking: slide the bin to its place, then drive a 3 x 6 mm (or #4 x 1/4 inch) countersunk screw through either".into(),
+                "small hole inside the back, into the strip. One is enough. If one hole sits over a strip screw, use the other.".into(), "Not longer than that, or it reaches the wall.".into()]); }
         }
         if self.screws() { t.extend([String::new(), format!("Hanging: {} mm countersunk screws through the back, from inside the bin, into studs or wall anchors.", g6(self.screw - 0.2))]); }
         if test { t.extend([String::new(), format!("Too tight or too loose? Change Stacking gap (now {} mm), Nameplate gap (now {} mm)", g6(self.stack_gap), g6(self.plate_gap)), "and print the test again.".into()]); }

@@ -119,25 +119,48 @@ fn hangs() {
         let what = format!("{w}x{d}x{h} {style}");
         let (body, strip) = (b.placed("bin"), b.placed("cleat"));
         assert!((back(&strip) - back(&body)).abs() < 0.001, "{what}: the back is not flat on the wall");
-        // On every square of a longer strip.
-        for i in 0..=(4 - w as i64) {
-            let on = |x: f64, y: f64, z: f64| clash(&strip, &body.translate(i as f64 * UNIT + x, y, z));
+        // Anywhere along a longer strip, also hanging over its end.
+        for i in [0.0, 0.13, 0.5, 0.77, 1.0, 4.0 - w, 4.4 - w] {
+            let on = |x: f64, y: f64, z: f64| clash(&strip, &body.translate(i * UNIT + x, y, z));
             assert!(on(0.0, 0.0, 0.01) < 0.02, "{what}: hangs crooked, {}", on(0.0, 0.0, 0.01));
             assert!(on(0.0, 0.0, -0.2) / 0.2 > 35.0 * w, "{what}: hangs on only {} mm²", on(0.0, 0.0, -0.2) / 0.2);
             assert!(on(0.0, -1.0, 0.01) > 5.0 * w, "{what}: pulls straight off");
-            assert!(on(1.0, 0.0, 0.01) > 1.0 && on(0.25, 0.0, 0.01) < 0.02, "{what}: sideways");
+            for k in 0..=20 { assert!(on(k as f64 * 2.3, 0.0, 0.01) < 0.02, "{what}: sticks sliding along at {k}"); }
             // Off: up, then out. Nothing in the way at any point.
             for k in 0..=9 { assert!(on(0.0, 0.0, LIFT * k as f64 / 9.0 + 0.01) < 0.02, "{what}: sticks going up at {k}"); }
             for k in 0..=9 { assert!(on(0.0, -k as f64, LIFT) < 0.02, "{what}: sticks coming out at {k}"); }
         }
         assert!(clash(&body, &b.placed("mat").translate(0.0, 0.0, 0.01)) < 0.02);
         assert!(b.printed("cleat").decompose().len() == 1);
+        // The fins touch the bin at both ends only, and never stick out of its back.
+        let (fins, n) = (b.fins(), b.fins().decompose().len());
+        assert!(n >= 4 && clash(&fins, &body) < 0.1 * n as f64, "{what}: fins sunk into the bin");
+        assert!(back(&fins) < back(&body) - 0.3 && b.printed("bin").decompose().len() == 1);
+        for f in fins.decompose() { for z in [0.05, -0.05] { assert!(clash(&f.translate(0.0, 0.0, z), &body) > 0.005, "{what}: a fin holds nothing up"); } }
         // With others above and below, also while hanging.
         let other = whole(&bin(w, d));
         rests(&whole(&b), &other, h, &format!("{what}: under a plain one"));
         rests(&other, &whole(&b), 50.0, &format!("{what}: on a plain one"));
         assert!(clash(&strip, &other.translate(0.0, 0.0, h)) < 0.01, "{what}: strip in the way of the bin above");
     }
+    // Lock screws: the driver gets in, the head sinks in, and wherever the bin hangs
+    // at least one of the two screws bites clean plastic and stops short of the wall.
+    for w in [1.0, 2.0, 3.0] { for (f, h) in [(22.0, 50.0), (12.0, 30.0), (60.0, 78.0)] { for screw in [3.0, 5.0] {
+        let b = Bin { mount: "cleat".into(), height: h, front_height: f, plate_height: 8.0, rail: 6.0, screw, ..bin(w, 2.0) };
+        assert!(b.locks());
+        let (body, strip, wall) = (b.placed("bin"), b.placed("cleat"), 80.0 - 0.25);
+        let rod = |x: f64, r: f64, y0: f64, y1: f64| case_studio::solid::cylinder(r, y1 - y0, 48).rotate(-90.0, 0.0, 0.0).translate(x, y0, h - 11.7);
+        for x in [11.2, w * UNIT - 11.2] {
+            assert!(clash(&body, &rod(x, 1.5, -5.0, 85.0)) < 0.01 && clash(&body, &rod(x, 4.0, -5.0, wall - 6.5)) < 0.01, "lock screw blocked");
+            assert!(clash(&body, &rod(x, 2.9, wall - 6.5, wall - 4.9)) > 5.0, "nothing for the lock screw's head");
+        }
+        for k in 0..=80 {
+            let bites = [11.2, w * UNIT - 11.2].map(|x| clash(&strip, &rod(x + k as f64, 1.4, wall - 4.6, wall - 0.5)) / (std::f64::consts::PI * 1.96 * 4.1));
+            assert!(bites[0].max(bites[1]) > 0.9, "no lock at {k}: {bites:?}");
+        }
+    } } }
+    for b in [Bin { front: "closed".into(), ..bin(1.0, 1.0) }, Bin { height: 39.0, front_height: 22.0, ..bin(1.0, 1.0) }] { let b = Bin { mount: "cleat".into(), ..b }; assert!(b.check().is_ok() && !b.locks()); }
+    assert!(Bin { mount: "cleat".into(), ..Bin::default() }.test_piece().locks());
     // Screws: a straight way in for the driver, over the front, and right through the back.
     for w in [1.0, 2.0, 3.0] { for (f, h) in [(22.0, 50.0), (12.0, 30.0), (60.0, 78.0)] {
         let b = Bin { mount: "screws".into(), height: h, front_height: f, plate_height: 8.0, ..bin(w, 2.0) };
@@ -288,7 +311,7 @@ fn prints() {
             assert!(edges.values().all(|n| *n == 0), "open edges: {what}");
             // Only the small roofs of the sockets and foot holes, which bridge.
             let allowed = if p == "bin" { b.wide * b.deep * 8.0 * (6.8 + 2.0 * b.stack_gap) * (1.2 + 2.0 * b.stack_gap) + 4.0 * 67.0 + if b.plate == "built" { if b.letter_style == "inlay" { 400.0 } else { 6.0 } } else { 5.0 } + if b.style == "riveted" { 0.05 * b.height * (b.wide + 2.0 * b.deep) } else { 0.0 } } else { 30.0 };
-            let allowed = allowed + if p == "bin" && b.cleat() { b.wide * 21.0 * 0.9 } else { 0.0 } + if b.mounted() { 12.0 * b.wide.max(2.0) } else { 0.0 };
+            let allowed = allowed + if p == "bin" && b.cleat() { b.wide * UNIT * 0.9 } else { 0.0 } + if b.mounted() { 12.0 * b.wide.max(2.0) } else { 0.0 };
             // The second colour is held up by the bin round it.
             if b.texture == "none" && !(p == "letters" && b.plate == "built") { assert!(over < allowed, "{over:.0} mm² overhangs, {allowed:.0} allowed: {what}"); }
             made += 1;

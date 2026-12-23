@@ -1,0 +1,31 @@
+TITLE
+Custom Screw Top Canister - Vintage Shop Style, Mix and Match Lids
+
+DESCRIPTION
+Screw top canisters with a vintage shop look. Good for screws, fuses, o-rings, bulbs or whatever is rolling around in your drawers.
+
+There are 6 styles: oil drum, grease tin, fuel cap, piston, art deco and plain. The lid and the container are picked separately so you can mix them, like a fuel cap lid on an oil drum. Any lid fits any container as long as the inside width, wall and thread settings are the same.
+
+I printed the thread test on mine and the threads work great.
+
+What you can change:
+- Inside width from 25 to 150 mm and depth from 15 to 200 mm
+- 12 textures around the outside, and on the lid too if you want
+- Text in the middle of the lid or curved around the edge, top and bottom
+- Your own logo on the lid from an SVG
+- Raised, engraved or inlaid lettering for a second color
+- Colors for the container, lid and lettering
+
+Printing:
+No supports. The lid prints upside down so the top comes out flat and clean. 0.2 mm layers work for it.
+
+Every printer is a little different, so set Make to thread test first. It's just the two rings, prints quick, and tells you if the fit is right. Too tight? Raise Thread gap a little. Too loose, lower it.
+
+To add a logo turn on Use logo and upload your SVG where it says default.svg.
+
+I wouldn't call these food safe or waterproof, they're made for parts.
+
+If you make one post a picture, I'd like to see it.
+
+TAGS
+canister, jar, screw top, threaded container, storage, vintage, workshop, garage, customizable, parametric, organizer
